@@ -4,6 +4,7 @@
   "workspaces": [
     "apps/api",
     "apps/web",
+    "apps/desktop",
     "packages/*"
   ],
   "scripts": {
@@ -11,11 +12,13 @@
     "db:down": "node scripts/db.mjs down",
     "setup": "npm run db:up && npm run -w apps/api db:generate && npm run -w apps/api db:migrate && npm run -w apps/api db:seed",
     "dev": "concurrently --kill-others --names api,web --prefix-colors green,yellow \"npm:dev:api\" \"npm:dev:web\"",
-    "dev:api":"npm run -w apps/api start:dev",
+    "dev:api": "npm run -w apps/api start:dev",
     "dev:web": "npm run -w apps/web dev",
     "test": "npm run -w apps/api test",
     "demo:reset": "npm run -w apps/api demo:reset && npm run -w apps/api demo:geo",
-    "demo:geo": "npm run -w apps/api demo:geo"
+    "demo:geo": "npm run -w apps/api demo:geo",
+    "desktop:dev": "npm run -w apps/desktop dev",
+    "desktop:build": "npm run -w apps/desktop build"
   },
   "devDependencies": {
     "concurrently": "^9.2.5",

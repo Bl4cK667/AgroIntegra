@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AgroIntegra</title>
+    <link rel="stylesheet" href="loader.css" />
+  </head>
+  <body>
+    <main class="card" aria-live="polite">
+      <h1>AgroIntegra</h1>
+      <p id="status">Conectando ao painel…</p>
+      <div id="help" hidden>
+        <p>O painel não respondeu em <code id="addr">http://localhost:3000</code>.</p>
+        <p>Na pasta do projeto, rode:</p>
+        <pre>npm run db:up
+npm run dev</pre>
+        <p class="muted">A janela entra sozinha assim que o painel responder.</p>
+        <button id="retry" type="button">Tentar agora</button>
+      </div>
+    </main>
+    <script src="loader.js"></script>
+  </body>
+</html>

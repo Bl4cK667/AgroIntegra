@@ -18,3 +18,6 @@ docs/referencia-sgp/
 
 # ferramenta local de agentes (não versionar)
 .maestri/
+# Tauri (apps/desktop): build do Rust e esquemas gerados
+apps/desktop/src-tauri/target/
+apps/desktop/src-tauri/gen/
