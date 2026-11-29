@@ -1,5 +1,6 @@
 package br.com.integratech.agrointegra
 
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 
-class MainActivity : FlutterActivity()
+// FragmentActivity é exigido pelo local_auth (desbloqueio por biometria no Android).
+class MainActivity : FlutterFragmentActivity()
