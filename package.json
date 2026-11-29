@@ -18,7 +18,10 @@
     "demo:reset": "npm run -w apps/api demo:reset && npm run -w apps/api demo:geo",
     "demo:geo": "npm run -w apps/api demo:geo",
     "desktop:dev": "npm run -w apps/desktop dev",
-    "desktop:build": "npm run -w apps/desktop build"
+    "desktop:build": "npm run -w apps/desktop build",
+    "desktop:dmg": "npm run -w apps/desktop dmg",
+    "desktop:dmg:universal": "npm run -w apps/desktop dmg:universal",
+    "desktop:verify": "node scripts/verify-desktop-release.mjs"
   },
   "devDependencies": {
     "concurrently": "^9.2.5",

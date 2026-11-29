@@ -1,44 +1,64 @@
 //! Casca desktop do AgroIntegra.
 //!
-//! A janela carrega o painel Next.js servido localmente (padrão `http://localhost:3000`), sem
-//! empacotar o front: o painel tem rotas dinâmicas (`/propriedades/[id]/...`) e a API só aceita a
-//! origem do painel (`WEB_ORIGIN`). Assim a origem continua a mesma do navegador e o CORS não muda.
+//! A janela abre o painel Next.js hospedado (endereço em `connection.rs`), sem empacotar o front:
+//! o painel tem rotas dinâmicas e a API só aceita a origem do painel (`WEB_ORIGIN`). A página local
+//! `loader/` aparece antes: pede o endereço na primeira abertura, espera o painel responder e
+//! explica o que fazer quando ele não responde.
 //!
-//! - `tauri dev`: abre direto o servidor de desenvolvimento (`devUrl`).
-//! - App empacotado: abre a página de espera (`loader/`), que entra no painel quando ele responde.
-//!
-//! A janela não expõe comandos nativos ao painel (sem IPC liberado para a origem remota).
+//! macOS: barra de título integrada (`TitleBarStyle::Overlay`) com os botões nativos de fechar,
+//! minimizar e zoom. O painel reserva o espaço deles e marca a área de arrastar
+//! (`data-tauri-drag-region`) quando roda aqui (`<html data-desktop="macos">`).
 
-use tauri::webview::{DownloadEvent, NewWindowResponse};
-use tauri::{Url, WebviewUrl, WebviewWindowBuilder};
+mod connection;
+
+use connection::{Connection, Source};
+use serde::Serialize;
+use std::sync::OnceLock;
+use tauri::ipc::CapabilityBuilder;
+use tauri::menu::{
+    AboutMetadataBuilder, Menu, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder,
+};
+use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent};
+use tauri::{AppHandle, Manager, Runtime, State, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_opener::OpenerExt;
 
-const DEFAULT_WEB_URL: &str = "http://localhost:3000";
+const MAIN: &str = "main";
+const MENU_CONNECTION: &str = "connection";
+const MENU_RELOAD: &str = "reload";
 
-/// Endereço do painel. `AGROINTEGRA_WEB_URL` permite outra porta/host local; precisa bater com o
-/// `WEB_ORIGIN` da API, senão o login falha por CORS.
-fn web_url() -> Url {
-    std::env::var("AGROINTEGRA_WEB_URL")
-        .ok()
-        .and_then(|raw| Url::parse(raw.trim()).ok())
-        .filter(|url| matches!(url.scheme(), "http" | "https") && url.host().is_some())
-        .unwrap_or_else(|| Url::parse(DEFAULT_WEB_URL).expect("URL padrão válida"))
-}
+/// Altura da faixa superior do painel (`--header-top-h`). Os botões nativos ficam centrados nela.
+#[cfg(target_os = "macos")]
+const TITLEBAR_HEIGHT: f64 = 56.0;
+/// Botões nativos: 14 px de altura no macOS 11+; recuo esquerdo padrão de 20 px.
+#[cfg(target_os = "macos")]
+const TRAFFIC_LIGHTS: (f64, f64) = (20.0, (TITLEBAR_HEIGHT - 14.0) / 2.0);
 
-/// Navegações que ficam na janela: o próprio painel, a página de espera e downloads (blob/data).
-fn stays_in_window(url: &Url, panel: &Url) -> bool {
+/// Endereço da página local (`tauri://localhost/index.html` no macOS).
+static LOADER_URL: OnceLock<Url> = OnceLock::new();
+
+/// Navegações que ficam na janela: o painel configurado, a página local e downloads (blob/data).
+///
+/// A página local é reconhecida pela origem exata em que a janela abriu (`tauri://localhost` no
+/// macOS, `http://tauri.localhost` no Windows, `http://localhost:<porta>` no `tauri dev`), e não
+/// por qualquer `localhost`.
+fn stays_in_window(url: &Url, panel: Option<&Url>, loader: Option<&Url>) -> bool {
+    // Compara esquema + host + porta: `tauri://` tem origem "opaca" no padrão URL, e duas origens
+    // opacas nunca são iguais entre si.
+    let same_origin = |other: Option<&Url>| {
+        other.is_some_and(|o| {
+            url.scheme() == o.scheme()
+                && url.host_str().is_some()
+                && url.host_str() == o.host_str()
+                && url.port_or_known_default() == o.port_or_known_default()
+        })
+    };
     match url.scheme() {
-        "blob" | "data" | "about" | "tauri" => true,
-        "http" | "https" => {
-            url.origin() == panel.origin()
-                // Página de espera no Windows/Linux (o macOS usa tauri://localhost).
-                || url.host_str() == Some("tauri.localhost")
-        }
-        _ => false,
+        "blob" | "data" | "about" => true,
+        _ => same_origin(panel) || same_origin(loader),
     }
 }
 
-fn open_outside<R: tauri::Runtime>(app: &tauri::AppHandle<R>, url: &Url) {
+fn open_outside<R: Runtime>(app: &AppHandle<R>, url: &Url) {
     // Só abre http(s)/mailto no sistema; outros esquemas são ignorados.
     if matches!(url.scheme(), "http" | "https" | "mailto") {
         if let Err(err) = app.opener().open_url(url.as_str(), None::<&str>) {
@@ -47,132 +67,364 @@ fn open_outside<R: tauri::Runtime>(app: &tauri::AppHandle<R>, url: &Url) {
     }
 }
 
+/// O painel remoto só ganha o necessário para a barra de título: arrastar e zoom pelo duplo clique.
+/// Os comandos do app (`connection_*`) ficam só na página local (capabilities/default.json).
+fn allow_panel_titlebar<R: Runtime>(app: &AppHandle<R>, panel: &Url) {
+    let origin = panel.origin().ascii_serialization();
+    let capability = CapabilityBuilder::new(format!("panel-titlebar-{}", sanitize_id(&origin)))
+        .remote(format!("{origin}/*"))
+        .local(false)
+        .window(MAIN)
+        .permission("core:window:allow-start-dragging")
+        .permission("core:window:allow-internal-toggle-maximize");
+    if let Err(err) = app.add_capability(capability) {
+        eprintln!("[agrointegra-desktop] permissão da barra de título não aplicada: {err}");
+    }
+}
+
+fn sanitize_id(value: &str) -> String {
+    value
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect()
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ConnectionInfo {
+    url: Option<String>,
+    source: Option<Source>,
+    /// `http://localhost`: o painel roda neste computador (mostra os comandos de desenvolvimento).
+    local: bool,
+    /// Fixado pela variável de ambiente: a tela não permite editar.
+    locked: bool,
+    build_default: Option<String>,
+}
+
+fn info(conn: &Connection) -> ConnectionInfo {
+    let current = conn.current();
+    ConnectionInfo {
+        local: current
+            .as_ref()
+            .and_then(|(url, _)| url.host_str())
+            .is_some_and(connection::is_loopback),
+        locked: matches!(current, Some((_, Source::Env))),
+        source: current.as_ref().map(|(_, source)| *source),
+        url: current.map(|(url, _)| url.to_string()),
+        build_default: connection::BUILD_DEFAULT
+            .and_then(|raw| connection::parse_panel_url(raw).ok())
+            .map(|url| url.to_string()),
+    }
+}
+
+#[tauri::command]
+fn connection_get(conn: State<'_, Connection>) -> ConnectionInfo {
+    info(&conn)
+}
+
+#[tauri::command]
+fn connection_save<R: Runtime>(
+    app: AppHandle<R>,
+    conn: State<'_, Connection>,
+    url: String,
+) -> Result<ConnectionInfo, String> {
+    let url = conn.save(&url)?;
+    allow_panel_titlebar(&app, &url);
+    Ok(info(&conn))
+}
+
+#[tauri::command]
+fn connection_reset<R: Runtime>(
+    app: AppHandle<R>,
+    conn: State<'_, Connection>,
+) -> Result<ConnectionInfo, String> {
+    conn.reset()?;
+    if let Some(url) = conn.url() {
+        allow_panel_titlebar(&app, &url);
+    }
+    Ok(info(&conn))
+}
+
+/// Marca o `<html>` para o painel ajustar a barra de título (CSS em apps/web).
+fn desktop_boot_script() -> &'static str {
+    if cfg!(target_os = "macos") {
+        // No início do documento o <html> pode ainda não existir: tenta de novo no DOMContentLoaded.
+        "(function(){function m(){var d=document.documentElement;if(d){d.setAttribute('data-desktop','macos');return true}return false}if(!m()){document.addEventListener('DOMContentLoaded',m,{once:true})}})();"
+    } else {
+        ""
+    }
+}
+
+/// Em tela cheia o macOS esconde os botões: o painel solta o espaço reservado a eles.
+fn sync_fullscreen<R: Runtime>(window: &WebviewWindow<R>) {
+    let fullscreen = window.is_fullscreen().unwrap_or(false);
+    let _ = window.eval(format!(
+        "document.documentElement&&document.documentElement.toggleAttribute('data-desktop-fullscreen',{fullscreen});"
+    ));
+}
+
+fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
+    let pkg = app.package_info();
+    let about = AboutMetadataBuilder::new()
+        .name(Some(pkg.name.clone()))
+        .version(Some(pkg.version.to_string()))
+        .comments(Some("Assistência técnica rural"))
+        .build();
+    let connection = MenuItemBuilder::with_id(MENU_CONNECTION, "Conexão com o servidor…").build(app)?;
+    let reload = MenuItemBuilder::with_id(MENU_RELOAD, "Recarregar")
+        .accelerator("CmdOrCtrl+R")
+        .build(app)?;
+
+    let app_menu = SubmenuBuilder::new(app, &pkg.name)
+        .item(&PredefinedMenuItem::about(app, None, Some(about))?)
+        .separator()
+        .item(&connection)
+        .separator()
+        .services()
+        .separator()
+        .hide()
+        .hide_others()
+        .show_all()
+        .separator()
+        .quit()
+        .build()?;
+    let edit = SubmenuBuilder::new(app, "Editar")
+        .undo()
+        .redo()
+        .separator()
+        .cut()
+        .copy()
+        .paste()
+        .select_all()
+        .build()?;
+    let view = SubmenuBuilder::new(app, "Visualizar")
+        .item(&reload)
+        .separator()
+        .fullscreen()
+        .build()?;
+    let window = SubmenuBuilder::new(app, "Janela")
+        .minimize()
+        .maximize()
+        .separator()
+        .close_window()
+        .build()?;
+    Menu::with_items(app, &[&app_menu, &edit, &view, &window])
+}
+
+fn on_menu<R: Runtime>(app: &AppHandle<R>, id: &str) {
+    let Some(window) = app.get_webview_window(MAIN) else {
+        return;
+    };
+    match id {
+        MENU_CONNECTION => {
+            if let Some(loader) = LOADER_URL.get() {
+                let mut url = loader.clone();
+                url.set_fragment(Some("config"));
+                let _ = window.navigate(url);
+            }
+        }
+        MENU_RELOAD => {
+            let _ = window.eval("location.reload()");
+        }
+        _ => {}
+    }
+}
+
+fn create_main_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<WebviewWindow<R>> {
+    let nav_app = app.clone();
+    let popup_app = app.clone();
+
+    let builder = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::App("index.html".into()))
+        .title("AgroIntegra")
+        .inner_size(1280.0, 820.0)
+        .min_inner_size(960.0, 640.0)
+        .center()
+        .initialization_script(desktop_boot_script())
+        .on_navigation(move |url| {
+            let panel = nav_app.state::<Connection>().url();
+            if stays_in_window(url, panel.as_ref(), LOADER_URL.get()) {
+                true
+            } else {
+                open_outside(&nav_app, url);
+                false
+            }
+        })
+        // Links target="_blank" (ex.: ponto no mapa externo) abrem no navegador do sistema.
+        .on_new_window(move |url, _features| {
+            open_outside(&popup_app, &url);
+            NewWindowResponse::Deny
+        })
+        .on_page_load(|window, payload| {
+            if payload.event() == PageLoadEvent::Finished {
+                sync_fullscreen(&window);
+                #[cfg(debug_assertions)]
+                selftest::on_page_load(&window, payload.url());
+            }
+        })
+        // Exportações (KML/KMZ/SHP, relatórios) vão para a pasta Downloads, sem sobrescrever.
+        .on_download(|_webview, event| {
+            if let DownloadEvent::Finished { success: false, .. } = event {
+                eprintln!("[agrointegra-desktop] download falhou");
+            }
+            true
+        });
+
+    #[cfg(debug_assertions)]
+    let builder = builder.on_document_title_changed(|_window, title| selftest::on_title(&title));
+
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .title_bar_style(tauri::TitleBarStyle::Overlay)
+        .hidden_title(true)
+        .traffic_light_position(tauri::LogicalPosition::new(TRAFFIC_LIGHTS.0, TRAFFIC_LIGHTS.1));
+
+    builder.build()
+}
+
+/// Autoteste só de desenvolvimento (`AGROINTEGRA_DESKTOP_SELFTEST=1 npm run desktop:dev`): no
+/// painel remoto, chama a mesma permissão da barra de título (zoom pelo duplo clique) duas vezes
+/// e escreve o resultado no terminal. Prova que a permissão em tempo de execução vale para a
+/// origem do painel. Não existe no build de release.
+#[cfg(debug_assertions)]
+mod selftest {
+    use super::*;
+
+    fn enabled() -> bool {
+        std::env::var("AGROINTEGRA_DESKTOP_SELFTEST").as_deref() == Ok("1")
+    }
+
+    pub fn on_page_load<R: Runtime>(window: &WebviewWindow<R>, url: &Url) {
+        if !enabled() || !matches!(url.scheme(), "http" | "https") || url.host_str() == Some("tauri.localhost") {
+            return;
+        }
+        let panel = window.state::<Connection>().url();
+        if panel.is_none_or(|p| p.origin() != url.origin()) {
+            return;
+        }
+        eprintln!("[selftest] painel carregado: {url}");
+        let _ = window.eval(
+            "(function(){var i=window.__TAURI_INTERNALS__;if(!i){document.title='selftest:sem-ipc';return}\
+             var t=function(){return i.invoke('plugin:window|internal_toggle_maximize')};\
+             t().then(function(){return new Promise(function(r){setTimeout(r,700)})}).then(t)\
+             .then(function(){document.title='selftest:ok '+document.documentElement.getAttribute('data-desktop')},\
+                   function(e){document.title='selftest:erro '+e})})();",
+        );
+    }
+
+    pub fn on_title(title: &str) {
+        if enabled() && title.starts_with("selftest:") {
+            eprintln!("[selftest] {title}");
+        }
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .invoke_handler(tauri::generate_handler![
+            connection_get,
+            connection_save,
+            connection_reset
+        ])
+        .menu(build_menu)
+        .on_menu_event(|app, event| on_menu(app, event.id().as_ref()))
         .setup(|app| {
-            let panel = web_url();
-            let start = if tauri::is_dev() {
-                WebviewUrl::External(panel.clone())
-            } else {
-                WebviewUrl::App("index.html".into())
-            };
+            let conn = Connection::load(app.path().app_config_dir().ok());
+            if let Some(url) = conn.url() {
+                allow_panel_titlebar(app.handle(), &url);
+            }
+            app.manage(conn);
 
-            let nav_app = app.handle().clone();
-            let nav_panel = panel.clone();
-            let popup_app = app.handle().clone();
-            // A página de espera lê o endereço daqui (JSON escapa a string com segurança).
-            let boot = format!(
-                "window.__AGROINTEGRA_WEB_URL__ = {};",
-                serde_json_string(panel.as_str())
-            );
-
-            WebviewWindowBuilder::new(app, "main", start)
-                .title("AgroIntegra")
-                .inner_size(1280.0, 820.0)
-                .min_inner_size(960.0, 640.0)
-                .center()
-                .initialization_script(&boot)
-                .on_navigation(move |url| {
-                    if stays_in_window(url, &nav_panel) {
-                        true
-                    } else {
-                        open_outside(&nav_app, url);
-                        false
+            let window = create_main_window(app.handle())?;
+            if let Ok(url) = window.url() {
+                let _ = LOADER_URL.set(url);
+            }
+            let watched = window.clone();
+            window.on_window_event(move |event| match event {
+                tauri::WindowEvent::Resized(_) => sync_fullscreen(&watched),
+                // macOS: fechar a janela (botão vermelho, ⌘W) esconde e mantém o app no Dock, com
+                // a sessão aberta; clicar no ícone do Dock reabre. ⌘Q encerra.
+                #[cfg(target_os = "macos")]
+                tauri::WindowEvent::CloseRequested { api, .. } => {
+                    api.prevent_close();
+                    // Sai da tela cheia antes, senão fica um Space vazio.
+                    if watched.is_fullscreen().unwrap_or(false) {
+                        let _ = watched.set_fullscreen(false);
                     }
-                })
-                // Links target="_blank" (ex.: ponto no mapa externo) abrem no navegador do sistema.
-                // Não cria janelas extras: o painel não depende de pop-ups.
-                .on_new_window(move |url, _features| {
-                    open_outside(&popup_app, &url);
-                    NewWindowResponse::Deny
-                })
-                // Exportações (KML/KMZ/SHP, relatórios) vão para a pasta Downloads, sem sobrescrever.
-                .on_download(|_webview, event| {
-                    match event {
-                        DownloadEvent::Requested { url, destination } => {
-                            eprintln!(
-                                "[agrointegra-desktop] download {} -> {}",
-                                url.scheme(),
-                                destination.display()
-                            );
-                        }
-                        DownloadEvent::Finished { success, .. } => {
-                            if !success {
-                                eprintln!("[agrointegra-desktop] download falhou");
-                            }
-                        }
-                        _ => {}
-                    }
-                    true
-                })
-                .build()?;
+                    let _ = watched.hide();
+                }
+                _ => {}
+            });
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("erro ao iniciar o AgroIntegra desktop");
-}
-
-/// Literal de string JavaScript seguro (equivalente a JSON.stringify para a URL).
-fn serde_json_string(value: &str) -> String {
-    let mut out = String::with_capacity(value.len() + 2);
-    out.push('"');
-    for ch in value.chars() {
-        match ch {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '<' => out.push_str("\\u003c"),
-            c if (c as u32) < 0x20 || c == '\u{2028}' || c == '\u{2029}' => {
-                out.push_str(&format!("\\u{:04x}", c as u32))
+        .build(tauri::generate_context!())
+        .expect("erro ao iniciar o AgroIntegra desktop")
+        .run(|app, event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = event {
+                if let Some(window) = app.get_webview_window(MAIN) {
+                    let _ = window.show();
+                    let _ = window.unminimize();
+                    let _ = window.set_focus();
+                }
             }
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
+            #[cfg(not(target_os = "macos"))]
+            let _ = (app, event);
+        });
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn panel() -> Url {
-        Url::parse(DEFAULT_WEB_URL).unwrap()
-    }
-
     #[test]
     fn mantem_painel_e_downloads_na_janela() {
-        let p = panel();
+        let p = Url::parse("https://painel.exemplo.gov.br/").unwrap();
         for u in [
-            "http://localhost:3000/painel",
-            "http://localhost:3000/propriedades/abc/mapa?x=1",
-            "blob:http://localhost:3000/5a1c",
-            "tauri://localhost/index.html",
-            "http://tauri.localhost/index.html",
+            "https://painel.exemplo.gov.br/painel",
+            "https://painel.exemplo.gov.br/propriedades/abc/mapa?x=1",
+            "blob:https://painel.exemplo.gov.br/5a1c",
+            "tauri://localhost/index.html#config",
         ] {
-            assert!(stays_in_window(&Url::parse(u).unwrap(), &p), "{u}");
+            assert!(stays_in_window(&Url::parse(u).unwrap(), Some(&p), Some(&loader())), "{u}");
         }
+    }
+
+    fn loader() -> Url {
+        Url::parse("tauri://localhost/index.html").unwrap()
     }
 
     #[test]
     fn manda_o_resto_para_fora() {
-        let p = panel();
+        let p = Url::parse("http://localhost:3000/").unwrap();
         for u in [
             "http://localhost:3001/docs",
             "https://www.google.com/maps?q=-6,-49",
             "http://127.0.0.1:3000/painel",
             "file:///etc/passwd",
         ] {
-            assert!(!stays_in_window(&Url::parse(u).unwrap(), &p), "{u}");
+            assert!(!stays_in_window(&Url::parse(u).unwrap(), Some(&p), Some(&loader())), "{u}");
         }
     }
 
     #[test]
-    fn escapa_string_js() {
-        assert_eq!(
-            serde_json_string("http://a/\"</script>"),
-            "\"http://a/\\\"\\u003c/script>\""
-        );
+    fn sem_endereco_configurado_so_a_pagina_local() {
+        let l = loader();
+        assert!(stays_in_window(&Url::parse("tauri://localhost/index.html#config").unwrap(), None, Some(&l)));
+        assert!(!stays_in_window(&Url::parse("http://localhost:3000/").unwrap(), None, Some(&l)));
+        assert!(!stays_in_window(&Url::parse("tauri://outro/index.html").unwrap(), None, Some(&l)));
+    }
+
+    #[test]
+    fn pagina_local_do_tauri_dev_so_na_porta_exata() {
+        let dev = Url::parse("http://localhost:1430/index.html").unwrap();
+        assert!(stays_in_window(&Url::parse("http://localhost:1430/index.html#config").unwrap(), None, Some(&dev)));
+        assert!(!stays_in_window(&Url::parse("http://localhost:1431/").unwrap(), None, Some(&dev)));
+    }
+
+    #[test]
+    fn id_de_permissao_seguro() {
+        assert_eq!(sanitize_id("https://a.b:8443"), "https---a-b-8443");
     }
 }

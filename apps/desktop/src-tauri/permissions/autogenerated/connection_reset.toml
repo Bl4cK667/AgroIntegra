@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-connection-reset"
+description = "Enables the connection_reset command without any pre-configured scope."
+commands.allow = ["connection_reset"]
+
+[[permission]]
+identifier = "deny-connection-reset"
+description = "Denies the connection_reset command without any pre-configured scope."
+commands.deny = ["connection_reset"]

@@ -510,3 +510,19 @@
   background: var(--card-2);
   border: 1px solid var(--card-border);
 }
+
+/* ---------- app desktop (macOS): espaço dos botões nativos no topo da barra lateral ---------- */
+
+.titlebarSpace {
+  display: none;
+}
+
+:global(html[data-desktop='macos']:not([data-desktop-fullscreen])) .titlebarSpace {
+  display: block;
+  flex: none;
+  /* 56px de faixa menos os 18px de padding da barra e o gap de 8px */
+  height: calc(var(--desktop-titlebar-h) - 18px - 8px);
+  margin: -18px -14px 0;
+  padding-top: 18px;
+  box-sizing: content-box;
+}

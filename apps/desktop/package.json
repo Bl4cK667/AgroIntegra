@@ -1,13 +1,16 @@
 {
   "name": "@agrointegra/desktop",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Janela própria (Tauri) para o painel AgroIntegra",
   "scripts": {
     "tauri": "tauri",
     "dev": "tauri dev",
     "build": "tauri build",
-    "icons": "tauri icon ../web/src/app/apple-icon.png -o src-tauri/icons"
+    "icons": "tauri icon assets/icon-source.png -o src-tauri/icons",
+    "dmg": "tauri build --bundles app,dmg",
+    "dmg:universal": "tauri build --bundles app,dmg --target universal-apple-darwin",
+    "dmg-background": "python3 -I scripts/dmg-background.py"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.0"

@@ -63,7 +63,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       {/* Os dois estilos usam as mesmas rotas e páginas; só a moldura muda. */}
       {/* Primeiro item do teclado: pula o menu e vai direto ao conteúdo da página. */}
       <a href="#conteudo" className="skip-link">Pular para o conteúdo</a>
-      <div className={styles.shell} data-nav={navStyle} data-collapsed={(navStyle === 'sidebar' && collapsed) || undefined}>
+      <div className={styles.shell} data-app-shell data-nav={navStyle} data-collapsed={(navStyle === 'sidebar' && collapsed) || undefined}>
         {navStyle === 'topbar' ? (
           <Topbar user={user} onLogout={logout} />
         ) : (

@@ -24,7 +24,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
       </head>
-      <body>{children}</body>
+      <body>
+        {/* App desktop (macOS): faixa de arrastar a janela nas telas sem menu (login, cadastro). */}
+        <div className="desktop-titlebar" data-tauri-drag-region aria-hidden="true" />
+        {children}
+      </body>
     </html>
   );
 }

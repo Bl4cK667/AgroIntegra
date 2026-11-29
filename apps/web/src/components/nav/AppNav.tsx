@@ -79,7 +79,9 @@ export function Sidebar({ user, onLogout, collapsed, onCollapsedChange }: Props)
     <>
       {/* ---------- desktop: barra lateral ---------- */}
       <aside className={s.sidebar} data-collapsed={collapsed || undefined}>
-        <div className={s.top}>
+        {/* App desktop (macOS): espaço dos botões nativos da janela; arrasta a janela. */}
+        <div className={s.titlebarSpace} data-tauri-drag-region aria-hidden="true" />
+        <div className={s.top} data-tauri-drag-region="deep">
           <Link href="/painel" className={s.brand} aria-label="AgroIntegra — Painel">
             <span className={s.brandMark}>
               <BrandSymbol size={40} />

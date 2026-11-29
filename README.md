@@ -23,24 +23,20 @@ Usuários da demo (fictícios), senha `demo1234`:
 - `tecnico@agrointegra.demo`: perfil Técnico
 - `admin@agrointegra.demo`, senha `admin`: perfil Coordenação, só para uso local
 
-## App desktop (janela própria, Tauri)
+## App desktop (macOS, Tauri)
 
-`apps/desktop` abre o painel numa janela própria (Tauri 2) em vez do navegador. **A janela não leva servidor nenhum dentro:** ela carrega o painel Next.js em `http://localhost:3000`, que por sua vez chama a API em `http://localhost:3001`. Ou seja, banco, API e painel precisam estar rodando, como no `npm run dev`.
+`apps/desktop` abre o painel numa janela própria do macOS, com barra de título integrada, ícone redondo e instalador `.dmg` de arrastar para Aplicativos. Detalhes, distribuição e limites: [docs/desktop.md](docs/desktop.md).
 
-Requisitos extras: Rust (`rustup`) e, no macOS, as Command Line Tools do Xcode.
+**O app não leva servidor dentro:** ele abre o painel AgroIntegra hospedado (Next.js + API + banco). Na primeira abertura, o app pede o endereço `https://` do painel da organização. Em desenvolvimento, usa `http://localhost:3000`.
 
 ```bash
-npm run desktop:dev     # sobe API + painel (npm run dev) e abre a janela quando o painel responde
-npm run desktop:build   # gera apps/desktop/src-tauri/target/release/bundle/ (macOS: AgroIntegra.app e .dmg)
+npm run desktop:dev            # sobe API + painel (npm run dev) e abre a janela; o banco precisa estar no ar
+npm run desktop:dmg            # instalador para o processador deste Mac (apps/desktop/src-tauri/target/release/bundle/dmg/)
+npm run desktop:dmg:universal  # instalador para Apple Silicon + Intel (precisa do alvo x86_64-apple-darwin no rustup)
+npm run desktop:verify -- <arquivo.dmg> [--universal] [--production]
 ```
 
-- **Desenvolvimento:** `desktop:dev` já roda o `npm run dev` da raiz. O banco tem de estar no ar antes (`npm run db:up`).
-- **App gerado:** abre uma tela de espera e entra no painel sozinho quando `http://localhost:3000` responder. Se não responder, a tela mostra os comandos para subir os servidores. Os servidores sobem à parte (`npm run dev`).
-- **Mesma origem do navegador:** a janela usa `http://localhost:3000`, então o CORS da API (`WEB_ORIGIN`) não muda. Use `localhost`, não `127.0.0.1`. Para outro endereço, defina `AGROINTEGRA_WEB_URL` ao abrir o app e o mesmo valor em `WEB_ORIGIN` na API.
-- **Segurança:** nenhum comando nativo é liberado para a página. Dentro da janela só abre o próprio painel. Links externos (mapa, documentação) abrem no navegador do sistema.
-- **Downloads** (KML/KMZ/SHP, relatórios) vão para a pasta Downloads, sem sobrescrever arquivos com o mesmo nome.
-- Ícones: `npm run -w apps/desktop icons` regenera a partir de `apps/web/src/app/apple-icon.png` (180 px). Para o instalador final, troque por uma arte de 1024 px.
-- O app não é assinado nem notarizado: no macOS, na primeira vez abra com botão direito → Abrir.
+Ainda **não está pronto para distribuição pública**: o instalador é assinado só ad-hoc, sem Developer ID nem notarização da Apple, e não há endereço de produção definido. Veja [docs/desktop.md](docs/desktop.md#distribuição).
 
 ## Demonstração
 

@@ -1,6 +1,6 @@
 [package]
 name = "agrointegra-desktop"
-version = "0.1.0"
+version = "0.2.0"
 description = "Janela própria (Tauri) para o painel AgroIntegra"
 edition = "2021"
 publish = false
@@ -15,3 +15,5 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

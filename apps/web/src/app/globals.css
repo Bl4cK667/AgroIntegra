@@ -995,3 +995,30 @@ main:focus {
     scroll-behavior: auto !important;
   }
 }
+
+/* ---------- App desktop (apps/desktop, macOS) ----------
+   O app marca <html data-desktop="macos"> e usa a barra de título integrada: os botões nativos
+   (fechar, minimizar, zoom) ficam sobre o canto superior esquerdo do painel. Aqui o painel reserva
+   o espaço deles; em tela cheia (data-desktop-fullscreen) o macOS os esconde e o espaço some.
+   No navegador nada disso se aplica. */
+html[data-desktop='macos'] {
+  --desktop-titlebar-h: 56px; /* = --header-top-h; os botões ficam centrados nessa faixa */
+  --desktop-traffic-w: 72px; /* 20px de recuo + 3 botões + respiro */
+}
+
+html[data-desktop='macos'][data-desktop-fullscreen] {
+  --desktop-traffic-w: 0px;
+}
+
+.desktop-titlebar {
+  display: none;
+}
+
+/* Telas sem o menu do app (login, cadastro, carregando): faixa transparente de arrastar. */
+html[data-desktop='macos'] body:not(:has([data-app-shell])) .desktop-titlebar {
+  display: block;
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: var(--desktop-titlebar-h);
+  z-index: 1000;
+}

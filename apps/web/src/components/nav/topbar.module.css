@@ -659,3 +659,19 @@
     transition: none !important;
   }
 }
+
+/* ---------- app desktop (macOS): faixa superior = barra de título ---------- */
+
+:global(html[data-desktop='macos']) .top {
+  padding-left: calc(20px + var(--desktop-traffic-w));
+  transition: padding-left var(--dur-med, 300ms) var(--ease-out, ease);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* A janela tem no mínimo 960px: abaixo de 1100px a busca rápida cede espaço aos botões nativos. */
+@media (max-width: 1100px) {
+  :global(html[data-desktop='macos']) .quick {
+    width: min(260px, 24vw);
+  }
+}

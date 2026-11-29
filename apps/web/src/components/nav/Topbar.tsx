@@ -82,7 +82,8 @@ export function Topbar({ user, onLogout }: { user: SessionUser; onLogout: () => 
 
   return (
     <header ref={header} className={s.topbar}>
-      <div className={s.top}>
+      {/* No app desktop (macOS) esta faixa é a barra de título: arrasta a janela nas áreas vazias. */}
+      <div className={s.top} data-tauri-drag-region="deep">
         <Link href="/painel" className={s.brand} aria-label="AgroIntegra — Painel">
           <BrandSymbol size={38} />
           <span className={s.brandText}>

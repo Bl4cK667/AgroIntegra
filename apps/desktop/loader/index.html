@@ -7,17 +7,52 @@
     <link rel="stylesheet" href="loader.css" />
   </head>
   <body>
-    <main class="card" aria-live="polite">
-      <h1>AgroIntegra</h1>
-      <p id="status">Conectando ao painel…</p>
-      <div id="help" hidden>
-        <p>O painel não respondeu em <code id="addr">http://localhost:3000</code>.</p>
-        <p>Na pasta do projeto, rode:</p>
-        <pre>npm run db:up
+    <!-- Faixa da barra de título: arrasta a janela; os botões nativos ficam à esquerda dela. -->
+    <div class="titlebar" data-tauri-drag-region="deep" aria-hidden="true"></div>
+
+    <main class="card">
+      <header class="head">
+        <img src="logo.png" alt="" width="48" height="48" />
+        <h1>AgroIntegra</h1>
+      </header>
+
+      <!-- Esperando o painel responder -->
+      <section id="view-wait" hidden aria-live="polite">
+        <p id="wait-status" class="status"><span class="spinner" aria-hidden="true"></span>Conectando ao painel…</p>
+        <p class="muted">Servidor: <code id="wait-url"></code></p>
+        <div id="wait-help" hidden>
+          <p id="wait-help-remote">O servidor não respondeu. Confira a conexão com a internet ou se o endereço está certo.</p>
+          <div id="wait-help-local" hidden>
+            <p>O painel roda neste computador e não está no ar. Na pasta do projeto, rode:</p>
+            <pre>npm run db:up
 npm run dev</pre>
-        <p class="muted">A janela entra sozinha assim que o painel responder.</p>
-        <button id="retry" type="button">Tentar agora</button>
-      </div>
+          </div>
+          <p class="muted">A janela entra no painel sozinha assim que ele responder.</p>
+          <div class="actions">
+            <button id="retry" type="button">Tentar agora</button>
+            <button id="change" type="button" class="secondary">Alterar servidor</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Endereço do servidor (primeira abertura ou menu AgroIntegra → Conexão com o servidor) -->
+      <form id="view-config" hidden novalidate>
+        <h2>Conexão com o servidor</h2>
+        <p class="muted">Informe o endereço do painel AgroIntegra da sua organização. Peça à equipe responsável se não souber.</p>
+        <label for="url">Endereço do painel</label>
+        <input id="url" name="url" type="url" inputmode="url" autocomplete="url" spellcheck="false"
+          placeholder="https://painel.suaorganizacao.gov.br" required aria-describedby="url-hint url-error" />
+        <p id="url-hint" class="hint">Precisa começar com https://. O http:// só é aceito para este computador (localhost).</p>
+        <p id="url-error" class="error" role="alert" hidden></p>
+        <p id="locked" class="hint" hidden>Endereço fixado pela variável AGROINTEGRA_WEB_URL ao abrir o app.</p>
+        <div class="actions">
+          <button id="save" type="submit">Salvar e conectar</button>
+          <button id="cancel" type="button" class="secondary" hidden>Cancelar</button>
+          <button id="reset" type="button" class="link" hidden>Voltar ao endereço padrão</button>
+        </div>
+      </form>
+
+      <p id="fatal" class="error" role="alert" hidden></p>
     </main>
     <script src="loader.js"></script>
   </body>
