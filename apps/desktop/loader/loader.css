@@ -37,7 +37,34 @@ body {
   -webkit-user-select: none;
   user-select: none;
 }
-/* Faixa de arrastar sob os botões nativos (macOS). */
+/* Windows: faixa de 40px com os botões da janela (mesmo desenho do painel, WindowControls). */
+html[data-desktop='windows'] { --titlebar-h: 40px; }
+.window-controls {
+  position: fixed;
+  top: 0;
+  right: 0;
+  z-index: 11;
+  display: flex;
+  height: var(--titlebar-h);
+}
+.window-controls[hidden] { display: none; }
+.window-controls button {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  cursor: default;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.window-controls svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1; }
+.window-controls button:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
+.window-controls button.close:hover { background: #c42b1c; color: #fff; }
+/* Faixa de arrastar sob os botões nativos (macOS) ou ao lado dos botões (Windows). */
 .titlebar {
   position: fixed;
   inset: 0 0 auto 0;

@@ -69,7 +69,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         ) : (
           <Sidebar user={user} onLogout={logout} collapsed={collapsed} onCollapsedChange={setCollapsed} />
         )}
-        <main id="conteudo" tabIndex={-1} className={styles.content}>{children}</main>
+        <main id="conteudo" tabIndex={-1} className={styles.content}>
+          {/* App desktop (Windows), barra lateral: o respiro do topo do conteúdo arrasta a janela. */}
+          {navStyle === 'sidebar' && <div className={styles.dragStrip} data-tauri-drag-region aria-hidden="true" />}
+          {children}
+        </main>
         <footer className={styles.footer}>AgroIntegra · Integra Tech</footer>
       </div>
     </SessionContext.Provider>

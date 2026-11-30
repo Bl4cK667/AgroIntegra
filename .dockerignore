@@ -1,0 +1,35 @@
+# Controle de versão, agentes e testes locais
+.git
+.gitignore
+.claude
+.maestri
+.playwright
+docs
+supabase
+scripts
+docker-compose.yml
+*.md
+
+# Dependências e builds locais
+node_modules
+**/node_modules
+**/dist
+**/.next
+**/*.log
+
+# Segredos locais nunca entram no contexto Docker
+.env
+.env.*
+**/.env
+**/.env.*
+
+# Workspaces que não entram na imagem da API (mantém apenas package.json para o npm ci do monorepo)
+apps/web/*
+!apps/web/package.json
+apps/desktop/*
+!apps/desktop/package.json
+
+# Testes da API
+apps/api/test
+apps/api/jest.config.js
+apps/api/tsconfig.test.json

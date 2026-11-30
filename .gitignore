@@ -21,3 +21,5 @@ docs/referencia-sgp/
 # Tauri (apps/desktop): build do Rust e esquemas gerados
 apps/desktop/src-tauri/target/
 apps/desktop/src-tauri/gen/
+# Runtime embutido no instalador Windows (apps/desktop/scripts/prepare-runtime.mjs)
+apps/desktop/runtime/

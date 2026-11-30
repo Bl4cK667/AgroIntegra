@@ -15,11 +15,9 @@
   },
   "bundle": {
     "active": true,
-    "targets": [
-      "app",
-      "dmg"
-    ],
+    "targets": "all",
     "category": "Business",
+    "publisher": "Integra Tech",
     "copyright": "© Integra Tech",
     "shortDescription": "Assistência técnica rural",
     "longDescription": "Painel AgroIntegra em janela própria para secretarias municipais de agricultura.",
@@ -48,6 +46,19 @@
           "x": 480,
           "y": 190
         }
+      }
+    },
+    "windows": {
+      "webviewInstallMode": {
+        "type": "embedBootstrapper",
+        "silent": false
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": [
+          "PortugueseBR"
+        ],
+        "installerIcon": "icons/icon.ico"
       }
     }
   }

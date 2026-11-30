@@ -1022,3 +1022,28 @@ html[data-desktop='macos'] body:not(:has([data-app-shell])) .desktop-titlebar {
   height: var(--desktop-titlebar-h);
   z-index: 1000;
 }
+
+/* ---------- App desktop (apps/desktop, Windows) ----------
+   A janela não tem moldura nem menu nativos: a faixa superior do painel é a barra de título
+   (arrasta a janela; duplo clique maximiza) e o painel desenha minimizar/maximizar/fechar
+   (components/desktop/WindowControls). Com o menu superior (Topbar), os botões ocupam a altura
+   da faixa verde; nas telas sem menu (login, cadastro) e com a barra lateral, uma faixa de 40px. */
+html[data-desktop='windows'] {
+  --desktop-titlebar-h: 40px;
+  --desktop-controls-w: 138px; /* 3 botões de 46px */
+}
+
+html[data-desktop='windows'] body:has([data-app-shell][data-nav='topbar']) {
+  --desktop-titlebar-h: var(--header-top-h);
+  --desktop-controls-ink: var(--header-ink);
+}
+
+/* Telas sem o menu do app: faixa transparente de arrastar, abaixo dos botões. */
+html[data-desktop='windows'] body:not(:has([data-app-shell])) .desktop-titlebar {
+  display: block;
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: var(--desktop-titlebar-h);
+  z-index: 1000;
+}
+

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { IBM_Plex_Sans } from 'next/font/google';
+import { WindowControls } from '@/components/desktop/WindowControls';
 import { THEME_BOOT_SCRIPT } from '@/lib/themes';
 import './globals.css';
 
@@ -25,9 +26,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
       </head>
       <body>
-        {/* App desktop (macOS): faixa de arrastar a janela nas telas sem menu (login, cadastro). */}
+        {/* App desktop: faixa de arrastar a janela nas telas sem menu (login, cadastro). */}
         <div className="desktop-titlebar" data-tauri-drag-region aria-hidden="true" />
         {children}
+        {/* App desktop (Windows): minimizar, maximizar e fechar, integrados ao painel. */}
+        <WindowControls />
       </body>
     </html>
   );

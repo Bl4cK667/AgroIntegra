@@ -10,6 +10,9 @@
 //! (`data-tauri-drag-region`) quando roda aqui (`<html data-desktop="macos">`).
 
 mod connection;
+mod embedded;
+#[cfg(windows)]
+mod job;
 
 use connection::{Connection, Source};
 use serde::Serialize;
@@ -23,7 +26,9 @@ use tauri::{AppHandle, Manager, Runtime, State, Url, WebviewUrl, WebviewWindow, 
 use tauri_plugin_opener::OpenerExt;
 
 const MAIN: &str = "main";
+#[cfg_attr(windows, allow(dead_code))] // Windows não tem barra de menus.
 const MENU_CONNECTION: &str = "connection";
+#[cfg_attr(windows, allow(dead_code))] // Windows não tem barra de menus.
 const MENU_RELOAD: &str = "reload";
 
 /// Altura da faixa superior do painel (`--header-top-h`). Os botões nativos ficam centrados nela.
@@ -77,6 +82,12 @@ fn allow_panel_titlebar<R: Runtime>(app: &AppHandle<R>, panel: &Url) {
         .window(MAIN)
         .permission("core:window:allow-start-dragging")
         .permission("core:window:allow-internal-toggle-maximize");
+    // Windows: janela sem moldura nativa; o painel desenha minimizar/maximizar/fechar.
+    #[cfg(windows)]
+    let capability = capability
+        .permission("core:window:allow-minimize")
+        .permission("core:window:allow-toggle-maximize")
+        .permission("core:window:allow-close");
     if let Err(err) = app.add_capability(capability) {
         eprintln!("[agrointegra-desktop] permissão da barra de título não aplicada: {err}");
     }
@@ -99,21 +110,26 @@ struct ConnectionInfo {
     /// Fixado pela variável de ambiente: a tela não permite editar.
     locked: bool,
     build_default: Option<String>,
+    /// Windows: o app só usa a interface embutida; não existe tela para digitar endereço.
+    configurable: bool,
 }
 
 fn info(conn: &Connection) -> ConnectionInfo {
     let current = conn.current();
     ConnectionInfo {
+        // Embutido também é localhost, mas não é o `npm run dev`: mostra a ajuda normal.
         local: current
             .as_ref()
+            .filter(|(_, source)| *source != Source::Embedded)
             .and_then(|(url, _)| url.host_str())
             .is_some_and(connection::is_loopback),
-        locked: matches!(current, Some((_, Source::Env))),
+        locked: matches!(current, Some((_, Source::Env | Source::Embedded))),
         source: current.as_ref().map(|(_, source)| *source),
         url: current.map(|(url, _)| url.to_string()),
         build_default: connection::BUILD_DEFAULT
             .and_then(|raw| connection::parse_panel_url(raw).ok())
             .map(|url| url.to_string()),
+        configurable: !cfg!(windows),
     }
 }
 
@@ -145,24 +161,30 @@ fn connection_reset<R: Runtime>(
     Ok(info(&conn))
 }
 
-/// Marca o `<html>` para o painel ajustar a barra de título (CSS em apps/web).
+/// Marca o `<html>` para o painel ajustar a barra de título (CSS em apps/web):
+/// `macos` (botões nativos sobre o painel) ou `windows` (painel desenha os botões).
 fn desktop_boot_script() -> &'static str {
+    // No início do documento o <html> pode ainda não existir: tenta de novo no DOMContentLoaded.
     if cfg!(target_os = "macos") {
-        // No início do documento o <html> pode ainda não existir: tenta de novo no DOMContentLoaded.
         "(function(){function m(){var d=document.documentElement;if(d){d.setAttribute('data-desktop','macos');return true}return false}if(!m()){document.addEventListener('DOMContentLoaded',m,{once:true})}})();"
+    } else if cfg!(windows) {
+        "(function(){function m(){var d=document.documentElement;if(d){d.setAttribute('data-desktop','windows');return true}return false}if(!m()){document.addEventListener('DOMContentLoaded',m,{once:true})}})();"
     } else {
         ""
     }
 }
 
-/// Em tela cheia o macOS esconde os botões: o painel solta o espaço reservado a eles.
+/// Estado da janela para o painel: em tela cheia o macOS esconde os botões (o painel solta o
+/// espaço); no Windows o botão maximizar vira "restaurar" quando a janela está maximizada.
 fn sync_fullscreen<R: Runtime>(window: &WebviewWindow<R>) {
     let fullscreen = window.is_fullscreen().unwrap_or(false);
+    let maximized = window.is_maximized().unwrap_or(false);
     let _ = window.eval(format!(
-        "document.documentElement&&document.documentElement.toggleAttribute('data-desktop-fullscreen',{fullscreen});"
+        "(function(d){{if(!d)return;d.toggleAttribute('data-desktop-fullscreen',{fullscreen});d.toggleAttribute('data-desktop-maximized',{maximized});}})(document.documentElement);"
     ));
 }
 
+#[cfg_attr(windows, allow(dead_code))] // Windows não tem barra de menus.
 fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let pkg = app.package_info();
     let about = AboutMetadataBuilder::new()
@@ -175,11 +197,14 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .accelerator("CmdOrCtrl+R")
         .build(app)?;
 
-    let app_menu = SubmenuBuilder::new(app, &pkg.name)
+    let mut app_menu = SubmenuBuilder::new(app, &pkg.name)
         .item(&PredefinedMenuItem::about(app, None, Some(about))?)
-        .separator()
-        .item(&connection)
-        .separator()
+        .separator();
+    // Windows: interface embutida, sem endereço para configurar.
+    if !cfg!(windows) {
+        app_menu = app_menu.item(&connection).separator();
+    }
+    let app_menu = app_menu
         .services()
         .separator()
         .hide()
@@ -211,6 +236,7 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     Menu::with_items(app, &[&app_menu, &edit, &view, &window])
 }
 
+#[cfg_attr(windows, allow(dead_code))] // Windows não tem barra de menus.
 fn on_menu<R: Runtime>(app: &AppHandle<R>, id: &str) {
     let Some(window) = app.get_webview_window(MAIN) else {
         return;
@@ -241,8 +267,17 @@ fn create_main_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<WebviewWi
         .center()
         .initialization_script(desktop_boot_script())
         .on_navigation(move |url| {
+            // A primeira navegação http(s)/tauri é sempre a página local (`WebviewUrl::App`). No
+            // Windows ela acontece antes de `build()` retornar (e vem depois de um `about:blank`
+            // do WebView2), então a origem é registrada aqui; senão a própria página local seria
+            // tratada como externa (janela vazia + navegador aberto).
+            let loader = if matches!(url.scheme(), "about" | "blob" | "data") {
+                LOADER_URL.get()
+            } else {
+                Some(LOADER_URL.get_or_init(|| url.clone()))
+            };
             let panel = nav_app.state::<Connection>().url();
-            if stays_in_window(url, panel.as_ref(), LOADER_URL.get()) {
+            if stays_in_window(url, panel.as_ref(), loader) {
                 true
             } else {
                 open_outside(&nav_app, url);
@@ -271,6 +306,12 @@ fn create_main_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<WebviewWi
 
     #[cfg(debug_assertions)]
     let builder = builder.on_document_title_changed(|_window, title| selftest::on_title(&title));
+
+    // Windows: sem moldura nem menu nativos; a faixa superior do painel é a barra de título,
+    // com botões próprios (apps/web WindowControls). A sombra e os cantos arredondados do
+    // Windows 11 continuam (`shadow`), e as bordas seguem redimensionando a janela.
+    #[cfg(windows)]
+    let builder = builder.decorations(false).shadow(true);
 
     #[cfg(target_os = "macos")]
     let builder = builder
@@ -320,26 +361,37 @@ mod selftest {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    #[cfg(windows)]
+    job::kill_children_on_exit();
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             connection_get,
             connection_save,
             connection_reset
-        ])
+        ]);
+    // Windows: sem barra de menus (o painel tem o próprio menu). Recarregar continua no F5/Ctrl+R
+    // do WebView2; copiar/colar, nos atalhos de sempre.
+    #[cfg(not(windows))]
+    let builder = builder
         .menu(build_menu)
-        .on_menu_event(|app, event| on_menu(app, event.id().as_ref()))
+        .on_menu_event(|app, event| on_menu(app, event.id().as_ref()));
+    builder
         .setup(|app| {
             let conn = Connection::load(app.path().app_config_dir().ok());
+            // Instalador Windows: sobe a interface embutida e a janela abre nela.
+            if let Some(paths) = embedded::Embedded::detect(app.path().resource_dir().ok()) {
+                app.manage(embedded::Embedded::start(&paths));
+                conn.use_embedded(embedded::url());
+            }
             if let Some(url) = conn.url() {
                 allow_panel_titlebar(app.handle(), &url);
             }
             app.manage(conn);
 
             let window = create_main_window(app.handle())?;
-            if let Ok(url) = window.url() {
-                let _ = LOADER_URL.set(url);
-            }
+            // A página local é registrada pela primeira navegação (ver `on_navigation`): no
+            // Windows, `window.url()` aqui ainda é `about:blank`.
             let watched = window.clone();
             window.on_window_event(move |event| match event {
                 tauri::WindowEvent::Resized(_) => sync_fullscreen(&watched),
@@ -361,6 +413,11 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("erro ao iniciar o AgroIntegra desktop")
         .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                if let Some(server) = app.try_state::<embedded::Embedded>() {
+                    server.stop();
+                }
+            }
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Reopen { .. } = event {
                 if let Some(window) = app.get_webview_window(MAIN) {

@@ -29,6 +29,8 @@ pub enum Source {
     Saved,
     Build,
     Dev,
+    /// Interface embutida no instalador (`embedded.rs`): trava a edição na tela.
+    Embedded,
 }
 
 /// Valida e normaliza o endereço do painel para a origem (`esquema://host[:porta]`).
@@ -107,8 +109,19 @@ impl Connection {
         self.current().map(|(url, _)| url)
     }
 
+    /// Usa a interface embutida, exceto se `AGROINTEGRA_WEB_URL` estiver definida (suporte).
+    pub fn use_embedded(&self, url: Url) {
+        let mut current = self.current.lock().unwrap();
+        if !matches!(*current, Some((_, Source::Env))) {
+            *current = Some((url, Source::Embedded));
+        }
+    }
+
     /// Salva o endereço digitado. Falha se o endereço vier do ambiente (não teria efeito).
     pub fn save(&self, raw: &str) -> Result<Url, String> {
+        if matches!(self.current(), Some((_, Source::Embedded))) {
+            return Err("Este app já traz o painel embutido: não há endereço para configurar.".into());
+        }
         if matches!(self.current(), Some((_, Source::Env))) {
             return Err(format!(
                 "O endereço está fixado pela variável {ENV_OVERRIDE}. Abra o app sem ela para alterar."
@@ -134,7 +147,7 @@ impl Connection {
             }
         }
         let mut current = self.current.lock().unwrap();
-        if !matches!(*current, Some((_, Source::Env))) {
+        if !matches!(*current, Some((_, Source::Env | Source::Embedded))) {
             *current = resolve(None, None, BUILD_DEFAULT, cfg!(debug_assertions));
         }
         Ok(())

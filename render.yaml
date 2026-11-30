@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: agrointegra-api
+    runtime: docker
+    dockerfilePath: apps/api/Dockerfile
+    dockerContext: .
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "1"
+      - key: WEB_ORIGIN
+        value: http://127.0.0.1:47800
+      - key: SUPABASE_AUTH_ENABLED
+        value: "false"
+      - key: SUPABASE_REGISTRATION_ENABLED
+        value: "false"
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false

@@ -10,7 +10,10 @@
     "icons": "tauri icon assets/icon-source.png -o src-tauri/icons",
     "dmg": "tauri build --bundles app,dmg",
     "dmg:universal": "tauri build --bundles app,dmg --target universal-apple-darwin",
-    "dmg-background": "python3 -I scripts/dmg-background.py"
+    "dmg-background": "python3 -I scripts/dmg-background.py",
+    "exe": "node scripts/prepare-runtime.mjs && tauri build --bundles nsis",
+    "runtime": "node scripts/prepare-runtime.mjs",
+    "exe:local": "node scripts/prepare-runtime.mjs --local && tauri build --bundles nsis"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.0"

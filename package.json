@@ -21,6 +21,8 @@
     "desktop:build": "npm run -w apps/desktop build",
     "desktop:dmg": "npm run -w apps/desktop dmg",
     "desktop:dmg:universal": "npm run -w apps/desktop dmg:universal",
+    "desktop:exe": "npm run -w apps/desktop exe",
+    "desktop:exe:local": "npm run -w apps/desktop exe:local",
     "desktop:verify": "node scripts/verify-desktop-release.mjs"
   },
   "devDependencies": {

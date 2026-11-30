@@ -675,3 +675,19 @@
     width: min(260px, 24vw);
   }
 }
+
+/* ---------- app desktop (Windows): faixa superior = barra de título ---------- */
+
+/* Reserva o espaço dos botões da janela (WindowControls) à direita. */
+:global(html[data-desktop='windows']) .top {
+  padding-right: calc(12px + var(--desktop-controls-w));
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+@media (max-width: 1100px) {
+  :global(html[data-desktop='windows']) .quick {
+    width: min(260px, 24vw);
+  }
+}
+

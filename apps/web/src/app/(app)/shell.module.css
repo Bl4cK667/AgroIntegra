@@ -44,6 +44,25 @@
   padding: 32px 40px 56px;
 }
 
+/* App desktop (Windows) com barra lateral: faixa de arrastar a janela no respiro do topo (32px),
+   à esquerda dos botões da janela. Fora do app desktop não aparece. */
+.dragStrip {
+  display: none;
+}
+
+:global(html[data-desktop='windows']) .dragStrip {
+  display: block;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: var(--desktop-controls-w);
+  height: 32px;
+}
+
+:global(html[data-desktop='windows']) .shell[data-nav='sidebar'] .content {
+  position: relative;
+}
+
 /* Rodapé discreto, uma linha centralizada. Só no estilo Topbar (a Sidebar tem a marca no menu). */
 .footer {
   display: none;

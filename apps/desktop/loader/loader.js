@@ -37,11 +37,13 @@
     clearTimeout(timer);
     show('wait');
     $('wait-url').textContent = state.url;
+    // Interface embutida (Windows): não há "servidor" para mostrar a quem usa.
+    $('wait-url').parentNode.hidden = state.source === 'embedded';
     $('wait-help').hidden = true;
     $('wait-help-local').hidden = !state.local;
     $('wait-help-remote').hidden = state.local;
-    $('change').hidden = state.locked;
-    setStatus('Conectando ao painel…');
+    $('change').hidden = state.locked || !state.configurable;
+    setStatus(state.source === 'embedded' ? 'Iniciando o AgroIntegra…' : 'Conectando ao painel…');
     check();
   }
 
@@ -79,6 +81,11 @@
   // ---------- endereço do servidor ----------
 
   function openConfig() {
+    // Windows: interface embutida, não existe endereço para configurar.
+    if (!state.configurable) {
+      if (!state.url) missingRuntime();
+      return;
+    }
     generation += 1;
     clearTimeout(timer);
     show('config');
@@ -136,6 +143,21 @@
   window.addEventListener('hashchange', function () {
     if (location.hash === '#config' && state) openConfig();
   });
+
+  function missingRuntime() {
+    fatal('A instalação do AgroIntegra está incompleta. Desinstale e instale o app de novo.');
+  }
+
+  // ---------- botões da janela (Windows, sem moldura nativa) ----------
+
+  if (document.documentElement.getAttribute('data-desktop') === 'windows' && typeof invoke === 'function') {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-window]'), function (button) {
+      button.addEventListener('click', function () {
+        invoke('plugin:window|' + button.getAttribute('data-window'), { label: 'main' }).catch(function () {});
+      });
+    });
+    document.querySelector('.window-controls').hidden = false;
+  }
 
   // ---------- início ----------
 
