@@ -1,0 +1,14 @@
+{
+  "name": "agrointegra-mobile",
+  "private": true,
+  "description": "Apps de celular do AgroIntegra (técnico e agricultor) em React Native + Expo. Fora dos workspaces da raiz: instala e roda separado.",
+  "workspaces": [
+    "comum",
+    "tecnico",
+    "agricultor"
+  ],
+  "scripts": {
+    "tipos": "npm run tipos --workspaces --if-present",
+    "test": "npm test --workspaces --if-present"
+  }
+}

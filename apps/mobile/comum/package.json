@@ -1,0 +1,14 @@
+{
+  "name": "@agrointegra/mobile-comum",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Base comum dos apps de celular: padrão visual, componentes, contrato de dados e formatos.",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "peerDependencies": {
+    "@expo/vector-icons": "*",
+    "react": "*",
+    "react-native": "*",
+    "react-native-safe-area-context": "*"
+  }
+}

@@ -1,0 +1,6 @@
+# Gerado pelo "expo prebuild" na hora de montar o APK (não versionar)
+android/
+ios/
+.expo/
+saida/
+*.apk

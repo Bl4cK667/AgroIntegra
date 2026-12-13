@@ -1,0 +1,109 @@
+# Monta, testa e publica os APKs de teste dos apps de celular (apps/mobile, React Native + Expo).
+# Só roda quando algo em apps/mobile muda (ou à mão, em Actions > APKs dos apps de celular > Run workflow).
+# Os APKs ficam na release "mobile-teste" (trocada inteira a cada vez) e também como anexo da execução.
+name: APKs dos apps de celular
+
+on:
+  push:
+    branches: [apps-mobile-react-native]
+    paths:
+      - "apps/mobile/**"
+      - ".github/workflows/apks-mobile.yml"
+  workflow_dispatch:
+    inputs:
+      api_url:
+        description: "Endereço da API para o app do técnico (vazio = modo demonstração). Ex.: http://10.0.0.149:3001"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apks-mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    name: App do ${{ matrix.app }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: tecnico
+            arquivo: AgroIntegra-Tecnico
+          - app: agricultor
+            arquivo: AgroIntegra-Agricultor
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Instalar
+        run: npm ci --no-audit --no-fund
+      - name: Conferir o código
+        working-directory: apps/mobile/${{ matrix.app }}
+        run: npx tsc --noEmit -p .
+      - name: Testes
+        working-directory: apps/mobile/${{ matrix.app }}
+        run: npx jest --ci --silent
+      - name: Modo do APK
+        run: |
+          API="${{ github.event.inputs.api_url }}"
+          if [ "${{ matrix.app }}" = "tecnico" ] && [ -n "$API" ]; then
+            echo "EXPO_PUBLIC_API_URL=$API" >> "$GITHUB_ENV"
+            echo "EXPO_PUBLIC_TESTE_HTTP=true" >> "$GITHUB_ENV"
+            echo "Técnico com a API: $API"
+          else
+            echo "EXPO_PUBLIC_DEMO=true" >> "$GITHUB_ENV"
+            echo "Modo demonstração (dados de exemplo, sem API)"
+          fi
+      - name: Gerar o projeto Android
+        working-directory: apps/mobile/${{ matrix.app }}
+        run: npx expo prebuild --platform android --no-install --clean
+      - uses: gradle/actions/setup-gradle@v4
+      - name: APKs (um para celular novo, outro para celular antigo)
+        working-directory: apps/mobile/${{ matrix.app }}/android
+        run: |
+          mkdir -p ../../saida
+          ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk ../../saida/${{ matrix.arquivo }}.apk
+          ./gradlew assembleRelease -PreactNativeArchitectures=armeabi-v7a --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk ../../saida/${{ matrix.arquivo }}-celular-antigo.apk
+          ls -la ../../saida
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.app }}
+          path: apps/mobile/saida/*.apk
+
+  publicar:
+    name: Publicar na release "mobile-teste"
+    needs: apk
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: apks
+          merge-multiple: true
+      - name: Trocar a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          ls -la apks
+          gh release delete mobile-teste --yes --cleanup-tag || true
+          gh release create mobile-teste apks/*.apk \
+            --target "${{ github.sha }}" --prerelease \
+            --title "Apps de celular (teste)" \
+            --notes "APKs de teste dos apps do técnico e do agricultor (React Native). Arquivo sem 'celular-antigo' serve para quase todo celular de 2017 para cá; o 'celular-antigo' é para aparelhos mais velhos. Sem endereço de API: modo demonstração. Versão ${{ github.sha }}."
