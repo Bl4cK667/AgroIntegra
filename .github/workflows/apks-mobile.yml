@@ -5,7 +5,7 @@ name: APKs dos apps de celular
 
 on:
   push:
-    branches: [apps-mobile-react-native]
+    branches: [main]
     paths:
       - "apps/mobile/**"
       - ".github/workflows/apks-mobile.yml"
