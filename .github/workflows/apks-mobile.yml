@@ -1,11 +1,13 @@
 # Monta, testa e publica os APKs de teste dos apps de celular (apps/mobile, React Native + Expo).
 # Só roda quando algo em apps/mobile muda (ou à mão, em Actions > APKs dos apps de celular > Run workflow).
 # Os APKs ficam na release "mobile-teste" (trocada inteira a cada vez) e também como anexo da execução.
+# Rodado à mão em outra branch: release "mobile-teste-<branch>", sem tocar na da main.
 name: APKs dos apps de celular
 
 on:
   push:
-    branches: [main]
+    # main publica em "mobile-teste"; item-* e bloco-* (trabalho em andamento) em "mobile-teste-<branch>".
+    branches: [main, "item-*", "bloco-*"]
     paths:
       - "apps/mobile/**"
       - ".github/workflows/apks-mobile.yml"
@@ -100,10 +102,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          # A main publica em "mobile-teste"; outra branch (rodada à mão) em "mobile-teste-<branch>",
+          # para não trocar os APKs que a equipe usa.
+          TAG: ${{ github.ref_name == 'main' && 'mobile-teste' || format('mobile-teste-{0}', github.ref_name) }}
+          TITULO: ${{ github.ref_name == 'main' && 'Apps de celular (teste)' || format('Apps de celular (teste da branch {0})', github.ref_name) }}
         run: |
           ls -la apks
-          gh release delete mobile-teste --yes --cleanup-tag || true
-          gh release create mobile-teste apks/*.apk \
+          gh release delete "$TAG" --yes --cleanup-tag || true
+          gh release create "$TAG" apks/*.apk \
             --target "${{ github.sha }}" --prerelease \
-            --title "Apps de celular (teste)" \
+            --title "$TITULO" \
             --notes "APKs de teste dos apps do técnico e do agricultor (React Native). Arquivo sem 'celular-antigo' serve para quase todo celular de 2017 para cá; o 'celular-antigo' é para aparelhos mais velhos. Sem endereço de API: modo demonstração. Versão ${{ github.sha }}."

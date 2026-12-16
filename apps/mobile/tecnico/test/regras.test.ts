@@ -26,7 +26,7 @@ import {
 import { assinaturaEmPng, pngPretoEBranco } from '../src/dados/assinatura';
 import { Banco, DiscoNaMemoria } from '../src/dados/banco';
 import { RemotoDemo, sementeDemo } from '../src/dados/demo';
-import { Escrita, idLocal } from '../src/dados/escrita';
+import { ErroDeRegra, Escrita, idLocal } from '../src/dados/escrita';
 import { cpfValido, mascararCpf, mesCurto, mostrarDia, numeroDoDia } from '../src/dados/texto';
 import { conferirConfig } from '../src/config';
 import { CofreSessao, validadeDoToken } from '../src/entrada/sessao';
@@ -238,6 +238,40 @@ describe('escrita sem internet', () => {
     e.criarVisita({ producerId: 'p1', visitedOn: '2026-12-13', diagnosis: 'd', actionPlan: 'a', latitude: 1, longitude: 2, accuracy: 5, photoPaths: ['f1', 'f2'] });
     expect(b.operacoes()[0].payload.location).toEqual({ latitude: 1, longitude: 2, accuracy: 5 });
     expect(b.fotos()).toHaveLength(2);
+  });
+  test('contorno novo vai para a fila como perímetro em GeoJSON, com a área calculada no aparelho', () => {
+    const { b, e } = nova();
+    const pontos: [number, number][] = [[-10.53, -55.22], [-10.53, -55.2191], [-10.5291, -55.2191], [-10.5291, -55.22]];
+    const id = e.salvarContorno({ id: 'p1' }, pontos);
+    const op = b.operacoes()[0];
+    expect(op).toMatchObject({ entity: 'feature', entityId: id, op: 'upsert', baseUpdatedAt: null });
+    expect(op.payload).toEqual({ propertyId: 'p1', type: 'PERIMETER', geometry: expect.objectContaining({ type: 'Polygon' }) });
+    expect(op.payload.geometry.coordinates[0]).toHaveLength(5);
+    const local = b.registro('feature', id)!;
+    expect(local).toMatchObject({ propertyId: 'p1', type: 'PERIMETER', _created: true });
+    expect(local.areaHa).toBeCloseTo(0.980684, 4);
+  });
+  test('editar o contorno salvo manda só a geometria, com a versão do servidor', () => {
+    const { b, e } = nova();
+    b.gravarRegistro('feature', {
+      id: 'f1',
+      propertyId: 'p1',
+      type: 'PERIMETER',
+      updatedAt: 'v1',
+      geometry: { type: 'MultiPolygon', coordinates: [[[[-55.22, -10.53], [-55.21, -10.53], [-55.21, -10.52], [-55.22, -10.53]]]] },
+    });
+    const id = e.salvarContorno({ id: 'p1' }, [[-10.53, -55.22], [-10.53, -55.2191], [-10.5291, -55.2191]]);
+    expect(id).toBe('f1');
+    const op = b.operacoes()[0];
+    expect(op).toMatchObject({ entity: 'feature', entityId: 'f1', baseUpdatedAt: 'v1' });
+    expect(Object.keys(op.payload)).toEqual(['geometry']);
+    expect(b.registro('feature', 'f1')).toMatchObject({ _pending: true });
+  });
+  test('contorno inválido não é salvo', () => {
+    const { b, e } = nova();
+    expect(() => e.salvarContorno({ id: 'p1' }, [[0, 0], [0, 1], [1, 0], [1, 1]])).toThrow(ErroDeRegra);
+    expect(() => e.salvarContorno({ id: 'p1' }, [[0, 0], [0, 1]])).toThrow(ErroDeRegra);
+    expect(b.operacoes()).toHaveLength(0);
   });
   test('solicitação ganha id temporário e não muda de situação antes de subir', () => {
     const { b, e } = nova();

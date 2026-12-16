@@ -1,6 +1,8 @@
 // Escrita offline: grava no aparelho e põe na fila de envio.
 // - Produtor, propriedade e visita vão para a fila do /sync/push (id criado no aparelho).
 // - Solicitação vai para a fila REST com id criado no aparelho; na tela usa "local-<id>" até subir.
+import { areaHectares, paraGeoJson, Ponto, problemaParaFechar } from '@agrointegra/mobile-comum';
+
 import { Banco, Registro } from './banco';
 import { digitosCpf, isoUtc, limpar, mascararCpf } from './texto';
 import { T } from '../textos';
@@ -159,6 +161,44 @@ export class Escrita {
       baseUpdatedAt: baseDe(atual),
     });
     this.banco.gravarRegistro('property', { ...atual, ...mudancas, _pending: true });
+  }
+
+  // ---------- contorno (demarcação) ----------
+  /** Contorno atual da propriedade (perímetro), se houver. */
+  contornoDe(propertyId: string): Registro | null {
+    return this.banco.registros('feature').find((f) => f.propertyId === propertyId && f.type === 'PERIMETER' && !f.deletedAt) ?? null;
+  }
+
+  /**
+   * Salva o contorno da propriedade sem internet: vira um perímetro (feição PERIMETER) em GeoJSON
+   * na fila do /sync/push. Já existe um: edita só a geometria, com a versão que o aparelho conhece.
+   * A área local é só para mostrar; a oficial é a que o servidor calcula (PostGIS) e devolve.
+   */
+  salvarContorno(propriedade: Registro, pontos: Ponto[]): string {
+    const problema = problemaParaFechar(pontos);
+    if (problema === 'poucos') throw new ErroDeRegra(T.demarcarPoucos);
+    if (problema === 'cruzado') throw new ErroDeRegra(T.demarcarCruzado);
+    const geometry = paraGeoJson(pontos);
+    const areaHa = areaHectares(pontos);
+    const agora = this.agora();
+    const atual = this.contornoDe(propriedade.id);
+    if (atual) {
+      this.banco.enfileirar({
+        entity: 'feature',
+        entityId: atual.id,
+        op: 'upsert',
+        payload: { geometry },
+        updatedAt: agora,
+        baseUpdatedAt: baseDe(atual),
+      });
+      this.banco.gravarRegistro('feature', { ...atual, geometry, areaHa, _pending: true });
+      return atual.id;
+    }
+    const id = this.novoId();
+    const payload = { propertyId: propriedade.id, type: 'PERIMETER', geometry };
+    this.banco.enfileirar({ entity: 'feature', entityId: id, op: 'upsert', payload, updatedAt: agora });
+    this.banco.gravarRegistro('feature', { id, ...payload, areaHa, updatedAt: agora, _created: true });
+    return id;
   }
 
   // ---------- visita ----------

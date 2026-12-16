@@ -5,6 +5,8 @@ import {
   Campo,
   Cartao,
   cores,
+  decimal2,
+  deGeoJson,
   LinhaInfo,
   lerNumero,
   MapaSatelite,
@@ -30,8 +32,11 @@ export const UFS = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 
 export function TelaPropriedade({ id }: { id: string }) {
   const { abrir, voltar } = useNavegador();
   const p = acharPorId(useRegistros('property'), id);
+  const feicoes = useRegistros('feature');
   if (!p) return <NaoEncontrado />;
   const c = p.coordinates as { latitude: number; longitude: number } | null | undefined;
+  const perimetro = feicoes.find((f) => f.propertyId === id && f.type === 'PERIMETER' && !f.deletedAt);
+  const contorno = perimetro ? deGeoJson(perimetro.geometry) : [];
   return (
     <Tela
       cabecalho={
@@ -51,14 +56,30 @@ export function TelaPropriedade({ id }: { id: string }) {
         <LinhaInfo rotulo={T.propertyState} valor={p.state} />
       </Cartao>
       <TituloSecao>{T.propertyMap}</TituloSecao>
-      {!c ? (
+      {!c && !contorno.length ? (
         <Vazio texto={T.propertyNoCoords} />
       ) : (
         <>
-          <MapaSatelite altura={280} marcador={{ lat: c.latitude, lon: c.longitude }} zoomInicial={15} textoAtribuicao={T.mapAttribution} />
+          <MapaSatelite
+            altura={280}
+            contorno={contorno}
+            marcador={c && !contorno.length ? { lat: c.latitude, lon: c.longitude } : undefined}
+            zoomInicial={15}
+            textoAtribuicao={T.mapAttribution}
+          />
           <Texto tamanho={12} cor={cores.textoSuave} style={{ marginTop: 6 }}>{T.mapAttribution}</Texto>
         </>
       )}
+      {perimetro?.areaHa != null ? (
+        <Texto forte style={{ marginTop: 8 }}>{T.demarcadaArea(decimal2(Number(perimetro.areaHa)))}</Texto>
+      ) : null}
+      <Botao
+        tipo="contorno"
+        texto={perimetro ? T.demarcarEditar : T.demarcar}
+        onPress={() => abrir(`/propriedades/${id}/demarcar`)}
+        style={{ marginTop: 12 }}
+        testID="demarcar"
+      />
     </Tela>
   );
 }

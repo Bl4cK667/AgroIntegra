@@ -54,6 +54,20 @@ Plano e ordem: ver `PLANO.md`.
 
 **Limitação:** dois avisos exatamente ao mesmo tempo (dois celulares no mesmo segundo) podem gerar 2 e-mails no mesmo dia.
 
+### Item 1 — Demarcação no celular · 2026-12-16 · branch `item-1-demarcacao` (sobre o bloco A)
+
+- **Tela Demarcar** (ficha da propriedade → Demarcar / Editar contorno): tocar no mapa cria ponto; "Usar meu GPS" cria ponto onde o técnico está; arrastar um ponto o move (dedo a até 28 px de um ponto pega o ponto; fora disso, move o mapa); Desfazer; tocar no primeiro ponto ou em "Fechar contorno" termina; "Adicionar mais pontos" reabre; hectares ao vivo.
+- **Casos-limite:** menos de 3 pontos diferentes não fecha (mensagem); linhas cruzadas ficam vermelhas e não salvam; GPS acima do limite de precisão pede confirmação; GPS desligado/negado avisa e deixa marcar tocando no mapa; rascunho gravado a cada mudança (app fechado no meio → "Desenho recuperado").
+- **Salvar offline:** perímetro (`PERIMETER`) em **GeoJSON** Polygon na fila do `/sync/push` (regras do bloco A: transação, dono). Contorno existente: manda só a geometria, com a versão do servidor. Ficha mostra o contorno e "Área demarcada".
+- **Área no aparelho:** elipsoide WGS 84 via latitude autálica (sem biblioteca nova), em `apps/mobile/comum/src/geometria.ts`. Contra o PostGIS (`ST_Area(geography)`, mesmo elipsoide do QGIS) em 4 terrenos (MT 1 ha e 669 ha, RS faixa de 107 ha, RR 492 ha): diferença **≤ 0,000003%** (meta: < 1%).
+- Módulo `geo` da API (do João) **não foi alterado**: ele já aceitava o contorno.
+- **Workflow dos APKs:** push em `item-*`/`bloco-*` também monta os APKs e publica na release `mobile-teste-<branch>`; a `mobile-teste` continua só da `main`.
+- Testes novos: `test/geometria.test.ts` (23: área, cruzamento, GeoJSON, toque, editor), 3 em `regras.test.ts` (salvar contorno), 2 em `telas.test.tsx` (fluxo pelo GPS; GPS impreciso/desligado e rascunho). Técnico 87 ✓, agricultor 35 ✓, tipos ✓.
+
+**Não testado:** gestos com o dedo (tocar/arrastar no mapa) num celular de verdade — só a regra do toque (função) e o fluxo pelos botões; desenho no mapa sem internet (sem imagem de satélite: só o contorno sobre fundo cinza); comparação manual com o QGIS.
+
+**Limitações:** só o perímetro (talhões, APP e reserva legal ficam para depois); se outro aparelho criar o perímetro da mesma propriedade antes, o servidor recusa o segundo (aparece nas pendências); a área digitada da propriedade não é trocada pela demarcada (regra de negócio a decidir).
+
 ## Anotado para depois (fora do item atual, não corrigido)
 
 - O app do agricultor (`apps/mobile/agricultor`) tem banco próprio; hoje só usa dados de exemplo. Quando ligar na API (item 6), aplicar as mesmas regras do A1.

@@ -9,6 +9,7 @@ import { App, ProvedorApp, useEntrada } from './estado';
 import { TelaAgenda, TelaPendencias } from './telas/agenda';
 import { TelaAbertura, TelaCriarPin, TelaDesbloquear, TelaLogin, TelaOrganizacao } from './telas/entrada';
 import { NaoEncontrado, TelaFormProdutor, TelaProdutor, TelaProdutores } from './telas/produtores';
+import { TelaDemarcar } from './telas/demarcar';
 import { TelaFormPropriedade, TelaPropriedade } from './telas/propriedades';
 import { TelaFormSolicitacao, TelaSolicitacao, TelaSolicitacoes } from './telas/solicitacoes';
 import { TelaNovaVisita, TelaVisita } from './telas/visitas';
@@ -24,6 +25,7 @@ export const ROTAS: DefRota[] = [
   { padrao: '/propriedades/nova', tela: (e) => <TelaFormPropriedade produtorId={e.busca.producerId} /> },
   { padrao: '/propriedades/:id', tela: (e) => <TelaPropriedade id={e.params.id} /> },
   { padrao: '/propriedades/:id/editar', tela: (e) => <TelaFormPropriedade id={e.params.id} /> },
+  { padrao: '/propriedades/:id/demarcar', tela: (e) => <TelaDemarcar id={e.params.id} /> },
   { padrao: '/solicitacoes', tela: (e) => <TelaSolicitacoes filtroInicial={e.busca.status} /> },
   { padrao: '/solicitacoes/nova', tela: (e) => <TelaFormSolicitacao produtorId={e.busca.producerId} /> },
   { padrao: '/solicitacoes/:id', tela: (e) => <TelaSolicitacao id={e.params.id} /> },

@@ -9,3 +9,4 @@ export * from './avisos';
 export * from './rotas';
 export * from './mapa';
 export * from './tela';
+export * from './geometria';

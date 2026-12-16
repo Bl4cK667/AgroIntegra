@@ -210,6 +210,57 @@ test('descartar a visita apaga rascunho e fotos', async () => {
   app.desligar();
 });
 
+test('demarcar pelo GPS: menos de 3 pontos não fecha, mostra hectares, salva sem internet e aparece na ficha', async () => {
+  const { app, f } = await entrarNaDemo();
+  await fireEvent.press(screen.getByTestId('menu-produtores'));
+  await fireEvent.press(await screen.findByTestId('produtor-demo-prod-jose'));
+  await fireEvent.press(await screen.findByText('Sítio Boa Esperança'));
+  await fireEvent.press(await screen.findByTestId('demarcar'));
+  await screen.findByText(T.demarcarAjuda);
+  const cantos: [number, number][] = [[-10.53, -55.22], [-10.53, -55.2191], [-10.5291, -55.2191], [-10.5291, -55.22]];
+  f.gps = { latitude: cantos[0][0], longitude: cantos[0][1], accuracy: 5 };
+  await fireEvent.press(screen.getByTestId('usar-gps'));
+  f.gps = { latitude: cantos[1][0], longitude: cantos[1][1], accuracy: 5 };
+  await fireEvent.press(await screen.findByTestId('usar-gps'));
+  await screen.findByText(T.demarcarPontos(2));
+  await fireEvent.press(screen.getByTestId('fechar-contorno'));
+  expect(await screen.findByText(T.demarcarPoucos)).toBeTruthy();
+  for (const c of cantos.slice(2)) {
+    f.gps = { latitude: c[0], longitude: c[1], accuracy: 5 };
+    await fireEvent.press(screen.getByTestId('usar-gps'));
+  }
+  await fireEvent.press(screen.getByTestId('fechar-contorno'));
+  expect(await screen.findByText('0,98 ha', { exact: false })).toBeTruthy();
+  jest.spyOn(app.envio, 'enviarAgora').mockResolvedValue(undefined); // sem internet
+  await fireEvent.press(screen.getByTestId('salvar-contorno'));
+  await screen.findByText(T.propertyMap);
+  expect(screen.getByText(T.demarcadaArea('0,98'))).toBeTruthy();
+  const op = app.banco.operacoes().find((o) => o.entity === 'feature')!;
+  expect(op.payload).toMatchObject({ propertyId: 'demo-prop-boa-esperanca', type: 'PERIMETER' });
+  app.desligar();
+});
+
+test('demarcar: GPS impreciso pede confirmação; GPS desligado avisa; o rascunho sobrevive ao app fechar', async () => {
+  const { app, f } = await entrarNaDemo();
+  await fireEvent.press(screen.getByTestId('menu-produtores'));
+  await fireEvent.press(await screen.findByTestId('produtor-demo-prod-jose'));
+  await fireEvent.press(await screen.findByText('Sítio Boa Esperança'));
+  await fireEvent.press(await screen.findByTestId('demarcar'));
+  f.gps = null;
+  await fireEvent.press(await screen.findByTestId('usar-gps'));
+  expect(await screen.findByText(T.demarcarGpsFalhou)).toBeTruthy();
+  f.gps = { latitude: -10.53, longitude: -55.22, accuracy: 45 };
+  await fireEvent.press(screen.getByTestId('usar-gps'));
+  expect(await screen.findByText(T.demarcarGpsImpreciso('45'))).toBeTruthy();
+  await fireEvent.press(screen.getByTestId('confirmar'));
+  await screen.findByText(T.demarcarPontos(1));
+  // O rascunho fica no banco do aparelho: reabrir a tela recupera o ponto.
+  await app.banco.esperarGravacao();
+  const rascunho = app.banco.rascunho('contorno:demo-prop-boa-esperanca');
+  expect(rascunho?.pontos).toEqual([[-10.53, -55.22]]);
+  app.desligar();
+});
+
 test('pendências mostram o que não subiu; enviar agora esvazia', async () => {
   const { app } = await entrarNaDemo();
   app.escrita.criarProdutor({ name: 'Novo', cpf: '52998224725', community: 'c', consent: true });
