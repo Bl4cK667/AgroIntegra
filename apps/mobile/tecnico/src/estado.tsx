@@ -133,7 +133,7 @@ export function useGravacao(): (escrever: () => void) => Promise<string | null> 
 }
 
 /** Itens de outros técnicos esperando o dono entrar neste aparelho. */
-export function useOutrosDonos(): { nome: string; quantidade: number }[] {
+export function useOutrosDonos(): { id: string; nome: string; quantidade: number }[] {
   const { banco } = useApp();
   const versao = useSyncExternalStore(
     (fn) => banco.ouvir(fn),

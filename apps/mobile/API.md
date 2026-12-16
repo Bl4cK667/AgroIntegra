@@ -84,6 +84,10 @@ tentativa: se a resposta se perder, o reenvio devolve a solicitação já criada
 Mesmo `id` com produtor, propriedade, assunto ou descrição diferentes, ou de outra organização: `409`.
 O painel web não manda `id` e o servidor gera.
 
+Dois técnicos no mesmo celular: cada um só envia o que salvou. Com internet, o app chama
+`POST /aparelho/pendencias` `{ owners: [{ userId, count }] }` para os itens parados de outros técnicos (no máximo
+1 vez por dia por pessoa). O dono recebe aviso no painel e e-mail (Brevo), só com a quantidade de itens.
+
 ---
 
 ## 3. App do agricultor

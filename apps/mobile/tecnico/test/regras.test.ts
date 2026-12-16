@@ -305,15 +305,16 @@ describe('fila de cada técnico (dois técnicos no mesmo celular)', () => {
     const doBruno = e.criarProdutor({ name: 'Do Bruno', cpf: '52998224725', community: 'c', consent: true });
     await m.rodar();
     expect(r.enviados.map((o) => o.id)).toEqual([doBruno]);
-    expect(r.corpos).toHaveLength(0); // a solicitação da Ana também espera
+    const solicitacoes = () => r.corpos.filter((c) => c?.subject);
+    expect(solicitacoes()).toHaveLength(0); // a solicitação da Ana também espera
     expect(b.operacoes().map((o) => o.entityId)).toEqual([daAna]);
-    expect(b.outrosDonos()).toEqual([{ nome: 'Ana Souza', quantidade: 2 }]);
+    expect(b.outrosDonos()).toEqual([{ id: 'u-ana', nome: 'Ana Souza', quantidade: 2 }]);
     expect(b.pendentesDoDono()).toBe(0);
     b.definirDono(ANA);
     expect(b.pendentesDoDono()).toBe(2);
     await m.rodar();
     expect(r.enviados.map((o) => o.id)).toEqual([doBruno, daAna]);
-    expect(r.corpos).toHaveLength(1);
+    expect(solicitacoes()).toHaveLength(1);
     expect(b.operacoes()).toHaveLength(0);
     expect(b.outrosDonos()).toEqual([]);
   });
@@ -326,13 +327,45 @@ describe('fila de cada técnico (dois técnicos no mesmo celular)', () => {
     e.criarSolicitacao({ producerId: produtor, subject: 'Do Bruno', priority: 'LOW' });
     await m.rodar();
     expect(r.enviados).toHaveLength(0);
-    expect(r.corpos).toHaveLength(0);
+    expect(r.corpos.filter((c) => c?.subject)).toHaveLength(0);
     b.definirDono(ANA);
     await m.rodar();
     expect(r.enviados.map((o) => o.id)).toEqual([produtor]);
     b.definirDono(BRUNO);
     await m.rodar();
     expect(r.enviados.map((o) => o.id)).toEqual([produtor, prop]);
+  });
+  test('com internet, avisa o servidor dos itens parados de outro técnico (1 vez por dia)', async () => {
+    const { b, r, m, e } = montar();
+    b.definirDono(ANA);
+    e.criarProdutor({ name: 'Da Ana', cpf: '52998224725', community: 'c', consent: true });
+    e.criarProdutor({ name: 'Da Ana 2', cpf: '52998224725', community: 'c', consent: true });
+    b.definirDono(BRUNO);
+    await m.rodar();
+    expect(r.rests).toEqual([['POST', '/aparelho/pendencias']]);
+    expect(r.corpos).toEqual([{ owners: [{ userId: 'u-ana', count: 2 }] }]);
+    await m.rodar();
+    expect(r.rests).toHaveLength(1); // já avisou hoje
+  });
+  test('sem internet para o aviso, tenta de novo na próxima vez, sem atrapalhar o envio', async () => {
+    const { b, r, m, e } = montar();
+    b.definirDono(ANA);
+    e.criarProdutor({ name: 'Da Ana', cpf: '52998224725', community: 'c', consent: true });
+    b.definirDono(BRUNO);
+    r.perderResposta = true;
+    const rel = await m.rodar();
+    expect(rel.semConexao).toBeFalsy();
+    expect(rel.erro).toBeFalsy();
+    r.perderResposta = false;
+    await m.rodar();
+    expect(r.rests).toEqual([['POST', '/aparelho/pendencias']]);
+  });
+  test('sem itens de outros técnicos, não avisa nada', async () => {
+    const { b, r, m, e } = montar();
+    b.definirDono(BRUNO);
+    e.criarProdutor({ name: 'Do Bruno', cpf: '52998224725', community: 'c', consent: true });
+    await m.rodar();
+    expect(r.rests).toHaveLength(0);
   });
   test('itens de antes desta versão (sem dono) ficam com quem estava logado ao abrir', async () => {
     const disco = new DiscoNaMemoria();

@@ -171,11 +171,11 @@ export class Banco {
   }
 
   /** Itens de outros técnicos esperando o dono entrar neste aparelho, por nome. */
-  outrosDonos(): { nome: string; quantidade: number }[] {
-    const conta = new Map<string, { nome: string; quantidade: number }>();
+  outrosDonos(): { id: string; nome: string; quantidade: number }[] {
+    const conta = new Map<string, { id: string; nome: string; quantidade: number }>();
     for (const x of [...this.t.fila, ...this.t.fotos, ...this.t.rest]) {
       if (!x.dono || this.doDono(x)) continue;
-      const atual = conta.get(x.dono.id) ?? { nome: x.dono.nome, quantidade: 0 };
+      const atual = conta.get(x.dono.id) ?? { id: x.dono.id, nome: x.dono.nome, quantidade: 0 };
       atual.quantidade++;
       conta.set(x.dono.id, atual);
     }

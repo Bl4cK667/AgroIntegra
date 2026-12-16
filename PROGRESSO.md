@@ -40,6 +40,20 @@ Plano e ordem: ver `PLANO.md`.
 
 **Limitação:** se o item de outro técnico falhar de vez (recusado pelo servidor), o item dependente continua esperando; aparece nas pendências de quem falhou.
 
+### A3b — Aviso no painel e e-mail (Brevo) para dados parados de outro técnico · 2026-12-16 · mesma branch do A3a
+
+- **App:** depois de um envio que deu certo (com internet), se há itens de outros técnicos no aparelho, chama `POST /aparelho/pendencias` com quem e quantos. No máximo 1 vez por dia por pessoa; se falhar, tenta no próximo envio sem atrapalhar o resto.
+- **API:** módulo novo `src/aparelho/` (fora do `sync`, que é do João). Para cada dono: ignora a própria pessoa e quem não é ativo na organização (mesma resposta, não revela se existe); se já avisou nas últimas 24 h, responde `recent`; senão grava na auditoria (`DEVICE_PENDING_NOTICE`), cria aviso no sino do painel e manda e-mail.
+- **E-mail:** módulo `src/mail/` com `BrevoMailer` (API transacional, sem biblioteca nova: `fetch`) e `LogMailer` (sem chave: não envia, só registra no log). Liga com `BREVO_API_KEY` + `MAIL_FROM_EMAIL` (em `.env.example` e `render.yaml`). Falha no Brevo não derruba o aviso do painel.
+- **LGPD:** e-mail e aviso dizem só a quantidade de itens; nada de produtor. Log sem endereço, nome nem texto.
+- Testes novos: 8 na API (`test/pendencias.e2e.spec.ts`: 6 da rota, 2 do Brevo com `fetch` falso), 3 no app. API 436 ✓ (1ª rodada inteira teve 3 suítes com tempo esgotado por memória; passaram sozinhas, juntas e na 2ª rodada inteira), técnico 60 ✓, agricultor 35 ✓.
+
+**Para ligar o e-mail de verdade (você):** criar conta no Brevo, verificar o remetente/domínio e pôr a chave no painel do Render. Sem isso, nada sai.
+
+**Não testado:** envio real pelo Brevo (sem conta ainda; testado com servidor falso).
+
+**Limitação:** dois avisos exatamente ao mesmo tempo (dois celulares no mesmo segundo) podem gerar 2 e-mails no mesmo dia.
+
 ## Anotado para depois (fora do item atual, não corrigido)
 
 - O app do agricultor (`apps/mobile/agricultor`) tem banco próprio; hoje só usa dados de exemplo. Quando ligar na API (item 6), aplicar as mesmas regras do A1.

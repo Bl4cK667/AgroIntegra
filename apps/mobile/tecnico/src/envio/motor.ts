@@ -6,6 +6,8 @@ import { isoUtc } from '../dados/texto';
 import { ErroHttp, Remoto, SemConexao } from './remoto';
 
 const CHAVE_CURSOR = 'sync.cursor';
+const CHAVE_AVISO = 'aviso.pendencias.'; // + id do técnico: quando o servidor foi avisado
+const UM_DIA = 24 * 60 * 60 * 1000;
 export const LOTE_ENVIO = 50;
 export const LIMITE_PAGINA = 200;
 
@@ -76,6 +78,7 @@ export class Motor {
       await this.enviarSolicitacoes(r);
       await this.enviarFotos(r);
       await this.receberTudo(r);
+      await this.avisarOutrosDonos();
       return r;
     } catch (e) {
       if (e instanceof ErroHttp && e.status === 401) return { ...vazio(), precisaEntrar: true };
@@ -272,6 +275,24 @@ export class Motor {
       this.banco.setMeta(CHAVE_CURSOR, cursor);
       if (!pagina.hasMore) break;
     }
+  }
+
+  // ---------- dados de outros técnicos parados aqui ----------
+  /** Avisa o servidor (que manda aviso no painel e e-mail ao dono), no máximo 1 vez por dia por pessoa. */
+  private async avisarOutrosDonos() {
+    const agora = this.relogio.agora().getTime();
+    const donos = this.banco.outrosDonos().filter((d) => {
+      const ultimo = Date.parse(this.banco.meta(CHAVE_AVISO + d.id) ?? '');
+      return !Number.isFinite(ultimo) || agora - ultimo >= UM_DIA;
+    });
+    if (!donos.length) return;
+    try {
+      await this.remoto.rest('POST', '/aparelho/pendencias', { owners: donos.map((d) => ({ userId: d.id, count: d.quantidade })) });
+    } catch {
+      // Aviso é reforço: se falhar, tenta no próximo envio, sem atrapalhar o resto.
+      return;
+    }
+    for (const d of donos) this.banco.setMeta(CHAVE_AVISO + d.id, isoUtc(new Date(agora)));
   }
 
   private aplicar(entidade: string, registro: Registro) {

@@ -21,8 +21,10 @@ import { ClimaModule } from './clima/clima.module';
 import { CotacoesModule } from './cotacoes/cotacoes.module';
 import { ScheduleModule } from '@nestjs/schedule';
 
+import { MailModule } from './mail/mail.module';
+import { AparelhoModule } from './aparelho/aparelho';
 @Module({
-  imports: [ConfigModule.forRoot({ isGlobal: true }), TenancyModule, PrismaModule, SupabaseModule, AuditModule, AuthModule, ProducersModule, VisitsModule, RequestsModule, DashboardModule, ProgramsModule, ReportsModule, NotificationsModule, AccountModule, InvitationsModule, GeoModule, SyncModule, ClimaModule, ScheduleModule.forRoot(), CotacoesModule],
+  imports: [ConfigModule.forRoot({ isGlobal: true }), TenancyModule, PrismaModule, SupabaseModule, AuditModule, AuthModule, ProducersModule, VisitsModule, RequestsModule, DashboardModule, ProgramsModule, ReportsModule, NotificationsModule, AccountModule, InvitationsModule, GeoModule, SyncModule, ClimaModule, ScheduleModule.forRoot(), CotacoesModule, MailModule, AparelhoModule],
   controllers: [HealthController],
 })
 export class AppModule {}
