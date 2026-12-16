@@ -28,6 +28,18 @@ Plano e ordem: ver `PLANO.md`.
 
 **Não testado:** queda de rede real no celular (simulada no teste do motor).
 
+### A3a — Fila de cada técnico (risco R5) · 2026-12-16 · branch `bloco-a3-fila-por-usuario` (sobre a do A2)
+
+- Cada item da fila (cadastros, fotos e solicitações) guarda o **dono**: o técnico logado ao salvar. Só o dono envia; com outro técnico logado, os itens esperam.
+- Item que usa um cadastro ainda não enviado de **outro** técnico (ex.: propriedade num produtor da Ana) espera esse cadastro subir.
+- Itens de antes desta versão (sem dono) ficam com o primeiro técnico que entrar (na prática, quem já estava logado).
+- Avisos: ao **sair** com itens não enviados, a confirmação diz quantos e que só sobem quando ele voltar; na **agenda** de quem está logado, faixa "N itens de Fulano aguardam Fulano entrar neste celular". Contador de pendências e situação do envio contam só os do técnico logado.
+- Testes novos: 3 em `test/regras.test.ts`, 2 em `test/telas.test.tsx`; 2 testes antigos ganharam um técnico logado na preparação (regra nova: sem ninguém logado, nada é enviado). Técnico 57 ✓, agricultor 35 ✓, tipos ✓. API sem mudança.
+
+**Não testado:** troca real de usuário num aparelho (login com dois e-mails de verdade).
+
+**Limitação:** se o item de outro técnico falhar de vez (recusado pelo servidor), o item dependente continua esperando; aparece nas pendências de quem falhou.
+
 ## Anotado para depois (fora do item atual, não corrigido)
 
 - O app do agricultor (`apps/mobile/agricultor`) tem banco próprio; hoje só usa dados de exemplo. Quando ligar na API (item 6), aplicar as mesmas regras do A1.

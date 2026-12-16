@@ -83,6 +83,10 @@ export const T = {
   logout: 'Sair',
   logoutConfirmTitle: 'Sair do AgroIntegra?',
   logoutConfirmBody: 'Seu PIN será apagado neste aparelho. Os dados já salvos continuam aqui.',
+  logoutPendingBody: (n: number) =>
+    `Você tem ${n} ${n === 1 ? 'item não enviado' : 'itens não enviados'}. ${n === 1 ? 'Ele só sobe' : 'Eles só sobem'} quando você entrar de novo neste celular. Sair mesmo assim?`,
+  otherOwnerBanner: (nome: string, n: number) =>
+    `${n} ${n === 1 ? 'item' : 'itens'} de ${nome} ${n === 1 ? 'aguarda' : 'aguardam'} ${nome.split(' ')[0]} entrar neste celular para ser ${n === 1 ? 'enviado' : 'enviados'}.`,
   sessionExpiredBanner: 'Sessão expirada. Entre de novo quando tiver internet para enviar os dados.',
 
   // Sincronização

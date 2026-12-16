@@ -56,6 +56,8 @@ export async function montarApp(
     (email, senha) => entrarNaApi(cfg, email, senha, plataforma.buscar),
     (s) => {
       sessao = s;
+      // A fila de cada técnico: só quem salvou envia (dois técnicos podem usar o mesmo celular).
+      banco.definirDono(s ? { id: s.userId, nome: s.name } : null);
     },
   );
   // Ao desbloquear, já envia e recebe.
@@ -130,6 +132,17 @@ export function useGravacao(): (escrever: () => void) => Promise<string | null> 
   };
 }
 
+/** Itens de outros técnicos esperando o dono entrar neste aparelho. */
+export function useOutrosDonos(): { nome: string; quantidade: number }[] {
+  const { banco } = useApp();
+  const versao = useSyncExternalStore(
+    (fn) => banco.ouvir(fn),
+    () => banco.versao,
+  );
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => banco.outrosDonos(), [banco, versao]);
+}
+
 /** Problemas de gravação no aparelho, para a faixa de aviso da agenda. */
 export function useProblemaBanco(): { gravacao: string | null; danificadas: number } {
   const { banco } = useApp();
@@ -148,7 +161,8 @@ export function useFila(): ItemFila[] {
     () => banco.versao,
   );
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  return useMemo(() => banco.operacoes(), [banco, versao]);
+  // Só os itens do técnico logado; os de outros aparecem na faixa da agenda (useOutrosDonos).
+  return useMemo(() => banco.operacoes().filter((o) => o.dono?.id === banco.donoAtualId()), [banco, versao]);
 }
 
 export function useEntrada(): EstadoEntrada {

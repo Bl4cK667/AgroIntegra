@@ -26,15 +26,16 @@ import { dia } from '../dados/escrita';
 import { mesCurto, numeroDoDia } from '../dados/texto';
 import { expirou } from '../entrada/sessao';
 import { SituacaoEnvio } from '../envio/controle';
-import { useApp, useEntrada, useEnvio, useFila, useProblemaBanco, useRegistros } from '../estado';
+import { useApp, useEntrada, useEnvio, useFila, useOutrosDonos, useProblemaBanco, useRegistros } from '../estado';
 import { Registro } from '../dados/banco';
 import { T } from '../textos';
 import { MenuPrincipal } from './partes';
 
 export function TelaAgenda() {
-  const { entrada, envio } = useApp();
+  const { banco, entrada, envio } = useApp();
   const estado = useEntrada();
   const problemaBanco = useProblemaBanco();
+  const outrosDonos = useOutrosDonos();
   const avisos = useAvisos();
   const { abrir, ir } = useNavegador();
   const solicitacoes = useRegistros('request');
@@ -59,7 +60,10 @@ export function TelaAgenda() {
   const org = sessao?.organizations.find((o) => o.id === sessao.organizationId)?.name ?? '';
 
   const sair = async () => {
-    const ok = await avisos.confirmar({ titulo: T.logoutConfirmTitle, texto: T.logoutConfirmBody, sim: T.logout });
+    // Com itens não enviados, deixa claro que eles esperam este técnico voltar.
+    const naoEnviados = banco.pendentesDoDono();
+    const texto = naoEnviados ? T.logoutPendingBody(naoEnviados) : T.logoutConfirmBody;
+    const ok = await avisos.confirmar({ titulo: T.logoutConfirmTitle, texto, sim: T.logout });
     if (ok) await entrada.sair();
   };
 
@@ -115,6 +119,11 @@ export function TelaAgenda() {
           <FaixaStatus tipo="error" detalhe={T.deviceStorageBanner} />
         </View>
       ) : null}
+      {outrosDonos.map((o) => (
+        <View key={o.nome} style={{ marginBottom: 12 }}>
+          <FaixaStatus tipo="waiting" detalhe={T.otherOwnerBanner(o.nome, o.quantidade)} />
+        </View>
+      ))}
       {problemaBanco.danificadas ? (
         <View style={{ marginBottom: 12 }}>
           <FaixaStatus tipo="error" detalhe={T.damagedTablesBanner} />

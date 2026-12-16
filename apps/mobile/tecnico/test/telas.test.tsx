@@ -231,6 +231,28 @@ test('sair pede confirmação e volta para o login', async () => {
   app.desligar();
 });
 
+test('sair com itens não enviados avisa quantos ficam esperando', async () => {
+  const { app } = await entrarNaDemo();
+  // Sem internet: o servidor de demonstração não responde.
+  jest.spyOn(app.envio, 'enviarAgora').mockResolvedValue(undefined);
+  app.escrita.criarProdutor({ name: 'Novo', cpf: '52998224725', community: 'c', consent: true });
+  await fireEvent.press(screen.getByTestId('sair'));
+  expect(await screen.findByText(T.logoutPendingBody(1))).toBeTruthy();
+  await fireEvent.press(screen.getByTestId('confirmar'));
+  await screen.findByTestId('email');
+  expect(app.banco.operacoes()).toHaveLength(1); // continua no aparelho, esperando o dono
+  app.desligar();
+});
+
+test('outro técnico logado vê os itens de quem saiu, esperando', async () => {
+  const { app } = await entrarNaDemo();
+  app.banco.definirDono({ id: 'u-outra', nome: 'Carla Dias' });
+  app.escrita.criarProdutor({ name: 'Novo', cpf: '52998224725', community: 'c', consent: true });
+  app.banco.definirDono({ id: app.entrada.estado.sessao!.userId, nome: app.entrada.estado.sessao!.name });
+  expect(await screen.findByText(T.otherOwnerBanner('Carla Dias', 1))).toBeTruthy();
+  app.desligar();
+});
+
 test('reabrir o app pede o PIN', async () => {
   const t = await entrarNaDemo();
   await t.app.entrada.restaurar();

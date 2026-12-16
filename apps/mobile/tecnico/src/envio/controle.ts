@@ -39,7 +39,8 @@ export class ControleEnvio {
     if (this.situacao.fase === 'syncing') return;
     this.mudar({ ...this.situacao, fase: 'syncing' });
     const r = await this.motor.rodar();
-    const pendentes = this.banco.operacoes().length + this.banco.fotos().length;
+    // Só o que este técnico pode enviar; o de outros técnicos aparece à parte na agenda.
+    const pendentes = this.banco.pendentesDoDono();
     const falhou = r.ocupado || r.erro || r.semConexao || r.precisaEntrar;
     this.mudar({
       fase: faseDe(r, pendentes),

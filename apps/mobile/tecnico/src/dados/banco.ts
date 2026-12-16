@@ -37,6 +37,12 @@ export class ErroGravacao extends Error {
 
 export type SituacaoFila = 'pending' | 'failed';
 
+/** Técnico que salvou o item. Só ele envia (dois técnicos podem usar o mesmo celular). */
+export interface Dono {
+  id: string;
+  nome: string;
+}
+
 /** Operação pendente de envio pelo /sync/push, na ordem em que foi criada. */
 export interface ItemFila {
   seq: number;
@@ -51,6 +57,8 @@ export interface ItemFila {
   attempts: number;
   lastError: string | null;
   nextAttemptAt: string | null;
+  /** null só em itens de antes desta versão, até alguém entrar (ver definirDono). */
+  dono?: Dono | null;
 }
 
 /** Foto de visita a enviar depois que a visita for aceita pelo servidor. */
@@ -63,6 +71,7 @@ export interface ItemFoto {
   attempts: number;
   lastError: string | null;
   nextAttemptAt: string | null;
+  dono?: Dono | null;
 }
 
 export type TipoRest = 'createRequest' | 'requestStatus' | 'requestPriority';
@@ -78,6 +87,7 @@ export interface ItemRest {
   lastError: string | null;
   nextAttemptAt: string | null;
   createdAt: string;
+  dono?: Dono | null;
 }
 
 export interface Rascunho {
@@ -101,6 +111,10 @@ const PREFIXO = 'agrointegra.v1.';
 
 const vence = (n: string | null, agora: string) => n == null || n <= agora;
 
+/** Ids de cadastros que o item usa (produtor, propriedade, visita), para esperar quem ainda não subiu. */
+const dependencias = (p: Registro): string[] =>
+  [p.producerId, p.propertyId, p.visitId].filter((x): x is string => typeof x === 'string');
+
 export class Banco {
   private t: Tabelas = { meta: {}, registros: {}, fila: [], fotos: [], rest: [], rascunhos: {}, seq: 0 };
   private ouvintes = new Set<() => void>();
@@ -115,7 +129,64 @@ export class Banco {
   /** Tabelas que estavam danificadas ao abrir (o texto original foi guardado à parte). */
   tabelasDanificadas: NomeTabela[] = [];
 
+  /** Técnico logado agora. Sem ninguém logado, nada é enviado. */
+  private dono: Dono | null = null;
+
   constructor(private disco: Disco, private novoId: () => string) {}
+
+  /**
+   * Muda o técnico logado (null ao sair). Itens de antes desta versão, sem dono, ficam com o
+   * primeiro técnico que entrar: na prática, quem já estava logado no aparelho.
+   */
+  definirDono(dono: Dono | null) {
+    this.dono = dono;
+    if (!dono) {
+      this.versao++;
+      this.avisar();
+      return;
+    }
+    const semDono = (x: { dono?: Dono | null }) => !x.dono;
+    if (this.t.fila.some(semDono) || this.t.fotos.some(semDono) || this.t.rest.some(semDono)) {
+      this.t.fila = this.t.fila.map((x) => (x.dono ? x : { ...x, dono }));
+      this.t.fotos = this.t.fotos.map((x) => (x.dono ? x : { ...x, dono }));
+      this.t.rest = this.t.rest.map((x) => (x.dono ? x : { ...x, dono }));
+      this.mudou('fila', 'fotos', 'rest');
+    } else {
+      this.versao++;
+      this.avisar();
+    }
+  }
+
+  donoAtualId(): string | null {
+    return this.dono?.id ?? null;
+  }
+
+  private doDono(x: { dono?: Dono | null }): boolean {
+    return this.dono != null && x.dono?.id === this.dono.id;
+  }
+
+  /** Itens do técnico logado ainda no aparelho (fila, fotos e solicitações). */
+  pendentesDoDono(): number {
+    return this.t.fila.filter((x) => this.doDono(x)).length + this.t.fotos.filter((x) => this.doDono(x)).length + this.t.rest.filter((x) => this.doDono(x)).length;
+  }
+
+  /** Itens de outros técnicos esperando o dono entrar neste aparelho, por nome. */
+  outrosDonos(): { nome: string; quantidade: number }[] {
+    const conta = new Map<string, { nome: string; quantidade: number }>();
+    for (const x of [...this.t.fila, ...this.t.fotos, ...this.t.rest]) {
+      if (!x.dono || this.doDono(x)) continue;
+      const atual = conta.get(x.dono.id) ?? { nome: x.dono.nome, quantidade: 0 };
+      atual.quantidade++;
+      conta.set(x.dono.id, atual);
+    }
+    return [...conta.values()];
+  }
+
+  /** O item usa um cadastro que outro técnico criou/alterou e ainda não subiu: espera. */
+  private esperaOutroDono(payload: Registro): boolean {
+    const deps = dependencias(payload);
+    return deps.length > 0 && this.t.fila.some((f) => !this.doDono(f) && deps.includes(f.entityId));
+  }
 
   async abrir(): Promise<void> {
     for (const nome of NOMES) {
@@ -238,12 +309,15 @@ export class Banco {
         attempts: 0,
         lastError: null,
         nextAttemptAt: null,
+        dono: this.dono,
       },
     ];
     this.mudou('fila', 'seq');
   }
   operacoesProntas(agora: string, limite = 50): ItemFila[] {
-    return this.t.fila.filter((f) => f.status === 'pending' && vence(f.nextAttemptAt, agora)).slice(0, limite);
+    return this.t.fila
+      .filter((f) => f.status === 'pending' && vence(f.nextAttemptAt, agora) && this.doDono(f) && !this.esperaOutroDono(f.payload))
+      .slice(0, limite);
   }
   removerOperacao(seq: number) {
     this.t.fila = this.t.fila.filter((f) => f.seq !== seq);
@@ -273,14 +347,14 @@ export class Banco {
   enfileirarFoto(p: { photoId: string; visitId: string; filePath: string }) {
     this.t.fotos = [
       ...this.t.fotos,
-      { seq: this.proximoSeq(), ...p, status: 'pending', attempts: 0, lastError: null, nextAttemptAt: null },
+      { seq: this.proximoSeq(), ...p, status: 'pending', attempts: 0, lastError: null, nextAttemptAt: null, dono: this.dono },
     ];
     this.mudou('fotos', 'seq');
   }
   /** Fotos prontas: a visita já foi aceita pelo servidor (não está mais na fila). */
   fotosProntas(agora: string, limite = 10): ItemFoto[] {
     return this.t.fotos
-      .filter((f) => f.status === 'pending' && vence(f.nextAttemptAt, agora))
+      .filter((f) => f.status === 'pending' && vence(f.nextAttemptAt, agora) && this.doDono(f))
       .slice(0, limite)
       .filter((f) => !this.temPendente('visit', f.visitId));
   }
@@ -312,12 +386,15 @@ export class Banco {
         lastError: null,
         nextAttemptAt: null,
         createdAt: p.agora,
+        dono: this.dono,
       },
     ];
     this.mudou('rest', 'seq');
   }
   restPronto(agora: string, limite = 20): ItemRest[] {
-    return this.t.rest.filter((f) => f.status === 'pending' && vence(f.nextAttemptAt, agora)).slice(0, limite);
+    return this.t.rest
+      .filter((f) => f.status === 'pending' && vence(f.nextAttemptAt, agora) && this.doDono(f) && !this.esperaOutroDono(f.payload))
+      .slice(0, limite);
   }
   removerRest(seq: number) {
     this.t.rest = this.t.rest.filter((f) => f.seq !== seq);

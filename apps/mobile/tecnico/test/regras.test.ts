@@ -191,6 +191,7 @@ describe('banco do aparelho', () => {
   });
   test('fotos só ficam prontas depois que a visita sobe', async () => {
     const b = new Banco(new DiscoNaMemoria(), idFalso);
+    b.definirDono(ANA); // só o técnico logado envia
     b.enfileirar({ entity: 'visit', entityId: 'v1', op: 'upsert', payload: {}, updatedAt: 'x' });
     b.enfileirarFoto({ photoId: 'f1', visitId: 'v1', filePath: 'a.jpg' });
     expect(b.fotosProntas('9999')).toHaveLength(0);
@@ -199,6 +200,7 @@ describe('banco do aparelho', () => {
   });
   test('operação reagendada só volta na hora marcada', () => {
     const b = new Banco(new DiscoNaMemoria(), idFalso);
+    b.definirDono(ANA); // só o técnico logado envia
     b.enfileirar({ entity: 'producer', entityId: 'p', op: 'upsert', payload: {}, updatedAt: 'x' });
     const seq = b.operacoes()[0].seq;
     b.atualizarOperacao(seq, { status: 'pending', attempts: 1, nextAttemptAt: '2026-01-02' });
@@ -284,9 +286,73 @@ class RemotoFalso implements Remoto {
   }
 }
 
+const ANA = { id: 'u-ana', nome: 'Ana Souza' };
+const BRUNO = { id: 'u-bruno', nome: 'Bruno Lima' };
+
+describe('fila de cada técnico (dois técnicos no mesmo celular)', () => {
+  const montar = () => {
+    const b = new Banco(new DiscoNaMemoria(), idFalso);
+    const r = new RemotoFalso();
+    const m = new Motor(r, b, new RelogioSync(), () => true, async () => 'data:image/jpeg;base64,AA', () => 0);
+    return { b, r, m, e: new Escrita(b, { agora: () => new Date() }, idFalso) };
+  };
+  test('cada item fica com quem salvou; só o dono envia, mesmo com outro logado', async () => {
+    const { b, r, m, e } = montar();
+    b.definirDono(ANA);
+    const daAna = e.criarProdutor({ name: 'Da Ana', cpf: '52998224725', community: 'c', consent: true });
+    e.criarSolicitacao({ producerId: 'ja-no-servidor', subject: 'Da Ana', priority: 'LOW' });
+    b.definirDono(BRUNO);
+    const doBruno = e.criarProdutor({ name: 'Do Bruno', cpf: '52998224725', community: 'c', consent: true });
+    await m.rodar();
+    expect(r.enviados.map((o) => o.id)).toEqual([doBruno]);
+    expect(r.corpos).toHaveLength(0); // a solicitação da Ana também espera
+    expect(b.operacoes().map((o) => o.entityId)).toEqual([daAna]);
+    expect(b.outrosDonos()).toEqual([{ nome: 'Ana Souza', quantidade: 2 }]);
+    expect(b.pendentesDoDono()).toBe(0);
+    b.definirDono(ANA);
+    expect(b.pendentesDoDono()).toBe(2);
+    await m.rodar();
+    expect(r.enviados.map((o) => o.id)).toEqual([doBruno, daAna]);
+    expect(r.corpos).toHaveLength(1);
+    expect(b.operacoes()).toHaveLength(0);
+    expect(b.outrosDonos()).toEqual([]);
+  });
+  test('item que depende de um cadastro de outro técnico espera ele subir', async () => {
+    const { b, r, m, e } = montar();
+    b.definirDono(ANA);
+    const produtor = e.criarProdutor({ name: 'Da Ana', cpf: '52998224725', community: 'c', consent: true });
+    b.definirDono(BRUNO);
+    const prop = e.criarPropriedade({ producerId: produtor, name: 'Sítio', areaHa: 2, locality: 'L' });
+    e.criarSolicitacao({ producerId: produtor, subject: 'Do Bruno', priority: 'LOW' });
+    await m.rodar();
+    expect(r.enviados).toHaveLength(0);
+    expect(r.corpos).toHaveLength(0);
+    b.definirDono(ANA);
+    await m.rodar();
+    expect(r.enviados.map((o) => o.id)).toEqual([produtor]);
+    b.definirDono(BRUNO);
+    await m.rodar();
+    expect(r.enviados.map((o) => o.id)).toEqual([produtor, prop]);
+  });
+  test('itens de antes desta versão (sem dono) ficam com quem estava logado ao abrir', async () => {
+    const disco = new DiscoNaMemoria();
+    disco.dados.set(
+      'agrointegra.v1.fila',
+      JSON.stringify([{ seq: 1, opId: 'o1', entity: 'producer', entityId: 'p1', op: 'upsert', payload: {}, updatedAt: 'x', baseUpdatedAt: null, status: 'pending', attempts: 0, lastError: null, nextAttemptAt: null }]),
+    );
+    const b = new Banco(disco, idFalso);
+    await b.abrir();
+    b.definirDono(ANA);
+    expect(b.operacoes()[0].dono).toEqual(ANA);
+    b.definirDono(BRUNO);
+    expect(b.operacoes()[0].dono).toEqual(ANA); // não troca de dono depois
+  });
+});
+
 describe('envio', () => {
   const montar = (podeEnviar = true) => {
     const b = new Banco(new DiscoNaMemoria(), idFalso);
+    b.definirDono(ANA);
     const r = new RemotoFalso();
     const m = new Motor(r, b, new RelogioSync(), () => podeEnviar, async () => 'data:image/jpeg;base64,AA', () => 0);
     return { b, r, m, e: new Escrita(b, { agora: () => new Date() }, idFalso) };
