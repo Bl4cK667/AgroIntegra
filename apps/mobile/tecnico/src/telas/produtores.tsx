@@ -26,7 +26,7 @@ import React, { useMemo, useState } from 'react';
 import { FlatList, View } from 'react-native';
 
 import { cpfValido, mostrarDia, normalizarBusca } from '../dados/texto';
-import { acharPorId, useApp, useRegistros } from '../estado';
+import { acharPorId, useApp, useGravacao, useRegistros } from '../estado';
 import { T } from '../textos';
 import { MenuPrincipal } from './partes';
 
@@ -202,7 +202,8 @@ export function TelaFormProdutor({ id }: { id?: string }) {
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
 
-  const salvar = () => {
+  const gravar = useGravacao();
+  const salvar = async () => {
     const e = {
       nome: nome.trim() ? undefined : T.producerNameRequired,
       cpf: novo && !cpfValido(cpf) ? T.producerCpfInvalid : undefined,
@@ -217,8 +218,15 @@ export function TelaFormProdutor({ id }: { id?: string }) {
     setSalvando(true);
     setErro(null);
     try {
-      if (novo) escrita.criarProdutor({ name: nome, cpf, phone: telefone, community: comunidade, consent: consentimento });
-      else if (atual) escrita.editarProdutor(atual, { name: nome, phone: telefone, community: comunidade, consent: consentimento });
+      const falha = await gravar(() => {
+        if (novo) escrita.criarProdutor({ name: nome, cpf, phone: telefone, community: comunidade, consent: consentimento });
+        else if (atual) escrita.editarProdutor(atual, { name: nome, phone: telefone, community: comunidade, consent: consentimento });
+      });
+      if (falha) {
+        setSalvando(false);
+        setErro(falha);
+        return;
+      }
       void envio.enviarAgora();
       voltar();
     } catch {
@@ -250,7 +258,7 @@ export function TelaFormProdutor({ id }: { id?: string }) {
       <View style={{ height: 8 }} />
       <Caixa marcado={consentimento} aoMudar={setConsentimento} texto={T.producerConsent} testID="consentimento" />
       {erro ? <Texto cor={cores.erro} style={{ marginTop: 8 }}>{erro}</Texto> : null}
-      <Botao texto={T.save} onPress={salvar} desativado={salvando || (!novo && !atual)} style={{ marginTop: 20 }} testID="salvar" />
+      <Botao texto={T.save} onPress={() => void salvar()} desativado={salvando || (!novo && !atual)} style={{ marginTop: 20 }} testID="salvar" />
     </Tela>
   );
 }

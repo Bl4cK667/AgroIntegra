@@ -26,9 +26,10 @@ import {
 import React, { useState } from 'react';
 import { FlatList, View } from 'react-native';
 
+import { ErroGravacao } from '../dados/banco';
 import { dia, ErroDeRegra, idLocal } from '../dados/escrita';
 import { mostrarDia } from '../dados/texto';
-import { acharPorId, useApp, useRegistros } from '../estado';
+import { acharPorId, useApp, useGravacao, useRegistros } from '../estado';
 import { T } from '../textos';
 import { MenuPrincipal } from './partes';
 import { NaoEncontrado } from './produtores';
@@ -99,7 +100,7 @@ export function TelaSolicitacoes({ filtroInicial }: { filtroInicial?: string }) 
 }
 
 export function TelaSolicitacao({ id }: { id: string }) {
-  const { escrita, envio } = useApp();
+  const { banco, escrita, envio } = useApp();
   const { abrir, voltar } = useNavegador();
   const avisos = useAvisos();
   const r = acharPorId(useRegistros('request'), id);
@@ -109,14 +110,23 @@ export function TelaSolicitacao({ id }: { id: string }) {
   const local = idLocal(id);
   const status = r.status ?? 'NEW';
 
-  const rodar = (acao: () => void) => {
+  const rodar = async (acao: () => void) => {
     try {
       acao();
-      void envio.enviarAgora();
     } catch (e) {
       if (e instanceof ErroDeRegra) avisos.mostrar(e.message);
       else throw e;
+      return;
     }
+    try {
+      await banco.esperarGravacao();
+    } catch (e) {
+      // A mudança fica na memória e é gravada na próxima tentativa; o técnico precisa saber.
+      if (e instanceof ErroGravacao) avisos.mostrar(T.saveDeviceError);
+      else throw e;
+      return;
+    }
+    void envio.enviarAgora();
   };
 
   const agendar = async () => {
@@ -127,7 +137,7 @@ export function TelaSolicitacao({ id }: { id: string }) {
       min: new Date(hoje.getTime() - 365 * 86400000),
       max: new Date(hoje.getTime() + 365 * 86400000),
     });
-    if (d) rodar(() => escrita.mudarSituacao(r, 'SCHEDULED', dia(d)));
+    if (d) void rodar(() => escrita.mudarSituacao(r, 'SCHEDULED', dia(d)));
   };
 
   return (
@@ -147,15 +157,15 @@ export function TelaSolicitacao({ id }: { id: string }) {
       {local ? <Texto tamanho={15} cor={cores.textoSuave} style={{ marginTop: 12 }}>{T.requestTempBlocked}</Texto> : null}
       <TituloSecao>{T.requestChangeStatus}</TituloSecao>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        <Botao tipo="contorno" texto={T.requestMarkInReview} desativado={local} onPress={() => rodar(() => escrita.mudarSituacao(r, 'IN_REVIEW'))} testID="em-analise" />
+        <Botao tipo="contorno" texto={T.requestMarkInReview} desativado={local} onPress={() => void rodar(() => escrita.mudarSituacao(r, 'IN_REVIEW'))} testID="em-analise" />
         <Botao tipo="contorno" texto={T.requestSchedule} desativado={local} onPress={() => void agendar()} testID="agendar" />
-        <Botao tipo="contorno" texto={T.requestMarkDone} desativado={local} onPress={() => rodar(() => escrita.mudarSituacao(r, 'DONE'))} testID="concluir" />
+        <Botao tipo="contorno" texto={T.requestMarkDone} desativado={local} onPress={() => void rodar(() => escrita.mudarSituacao(r, 'DONE'))} testID="concluir" />
       </View>
       <TituloSecao>{T.requestPriority}</TituloSecao>
       <Escolhas
         valor={r.priority ?? null}
         desativado={local}
-        aoEscolher={(p) => p && rodar(() => escrita.mudarPrioridade(r, p))}
+        aoEscolher={(p) => p && void rodar(() => escrita.mudarPrioridade(r, p))}
         opcoes={prioridades.map((p) => ({ valor: p as string | null, rotulo: rotuloPrioridade(p) }))}
       />
       <Botao
@@ -186,7 +196,8 @@ export function TelaFormSolicitacao({ produtorId }: { produtorId?: string }) {
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
 
-  const salvar = () => {
+  const gravar = useGravacao();
+  const salvar = async () => {
     const e = assunto.trim() ? undefined : T.requestSubjectRequired;
     setErroAssunto(e);
     if (e) return;
@@ -197,7 +208,14 @@ export function TelaFormSolicitacao({ produtorId }: { produtorId?: string }) {
     setSalvando(true);
     setErro(null);
     try {
-      escrita.criarSolicitacao({ producerId: produtor, propertyId: propriedade, subject: assunto, description: descricao, priority: prioridade ?? 'MEDIUM' });
+      const falha = await gravar(() =>
+        escrita.criarSolicitacao({ producerId: produtor, propertyId: propriedade, subject: assunto, description: descricao, priority: prioridade ?? 'MEDIUM' }),
+      );
+      if (falha) {
+        setSalvando(false);
+        setErro(falha);
+        return;
+      }
       void envio.enviarAgora();
       voltar();
     } catch {
@@ -236,7 +254,7 @@ export function TelaFormSolicitacao({ produtorId }: { produtorId?: string }) {
       <Texto tamanho={15} cor={cores.textoSuave} style={{ marginTop: 12, marginBottom: 6 }}>{T.requestPriority}</Texto>
       <Escolhas valor={prioridade} aoEscolher={setPrioridade} opcoes={prioridades.map((p) => ({ valor: p as string | null, rotulo: rotuloPrioridade(p) }))} />
       {erro ? <Texto cor={cores.erro} style={{ marginTop: 12 }}>{erro}</Texto> : null}
-      <Botao texto={T.requestSave} onPress={salvar} desativado={salvando} style={{ marginTop: 20 }} testID="salvar" />
+      <Botao texto={T.requestSave} onPress={() => void salvar()} desativado={salvando} style={{ marginTop: 20 }} testID="salvar" />
     </Tela>
   );
 }

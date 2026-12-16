@@ -38,8 +38,12 @@ async function abrirDisco(c: Cofre): Promise<Disco> {
       const linha = await db.getFirstAsync<{ valor: string }>('SELECT valor FROM tabelas WHERE chave = ?', k);
       return linha?.valor ?? null;
     },
-    async gravar(k, v) {
-      await db.runAsync('INSERT OR REPLACE INTO tabelas (chave, valor) VALUES (?, ?)', k, v);
+    // Transação na mesma conexão (a "exclusiva" abriria outra conexão, sem a chave do SQLCipher).
+    // Não há gravação concorrente: o Banco grava uma vez por vez, em fila.
+    async gravarJuntos(pares) {
+      await db.withTransactionAsync(async () => {
+        for (const [k, v] of pares) await db.runAsync('INSERT OR REPLACE INTO tabelas (chave, valor) VALUES (?, ?)', k, v);
+      });
     },
   };
 }

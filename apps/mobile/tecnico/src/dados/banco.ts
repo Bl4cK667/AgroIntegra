@@ -1,13 +1,21 @@
 // Banco local do técnico: cópia dos registros, filas de envio, fotos, rascunhos e metadados.
 // Fica todo na memória para a tela ler rápido e é gravado no aparelho a cada mudança
 // (no celular, num banco SQLite criptografado; nos testes, na memória).
+//
+// Regras para não perder dado:
+// - tudo o que muda no mesmo clique (ex.: o registro e a fila dele) vai ao disco numa
+//   transação só: ou grava tudo, ou nada;
+// - falha ao gravar não é escondida: fica em `problemaGravacao`, `esperarGravacao()` rejeita
+//   e as tabelas continuam pendentes para a próxima tentativa;
+// - tabela danificada nunca é descartada: o texto original é guardado à parte.
 
 export type Registro = Record<string, any>;
 
 /** Onde as tabelas são gravadas. Cada tabela é um texto JSON. */
 export interface Disco {
   ler(chave: string): Promise<string | null>;
-  gravar(chave: string, valor: string): Promise<void>;
+  /** Grava várias chaves numa transação: todas ou nenhuma. */
+  gravarJuntos(pares: [string, string][]): Promise<void>;
 }
 
 export class DiscoNaMemoria implements Disco {
@@ -15,8 +23,15 @@ export class DiscoNaMemoria implements Disco {
   async ler(chave: string) {
     return this.dados.get(chave) ?? null;
   }
-  async gravar(chave: string, valor: string) {
-    this.dados.set(chave, valor);
+  async gravarJuntos(pares: [string, string][]) {
+    for (const [k, v] of pares) this.dados.set(k, v);
+  }
+}
+
+/** O aparelho não conseguiu gravar (ex.: memória cheia). Os dados seguem só na memória do app. */
+export class ErroGravacao extends Error {
+  constructor(public causa: unknown) {
+    super('Não foi possível gravar no aparelho.');
   }
 }
 
@@ -89,9 +104,16 @@ const vence = (n: string | null, agora: string) => n == null || n <= agora;
 export class Banco {
   private t: Tabelas = { meta: {}, registros: {}, fila: [], fotos: [], rest: [], rascunhos: {}, seq: 0 };
   private ouvintes = new Set<() => void>();
+  /** Tabelas mudadas na memória que ainda não estão no disco. */
+  private sujas = new Set<NomeTabela>();
+  private agendado = false;
   private gravando: Promise<void> = Promise.resolve();
   /** Muda a cada alteração: as telas usam para saber quando reler. */
   versao = 0;
+  /** Última falha ao gravar no aparelho; volta a null quando tudo é gravado. */
+  problemaGravacao: string | null = null;
+  /** Tabelas que estavam danificadas ao abrir (o texto original foi guardado à parte). */
+  tabelasDanificadas: NomeTabela[] = [];
 
   constructor(private disco: Disco, private novoId: () => string) {}
 
@@ -102,7 +124,10 @@ export class Banco {
       try {
         (this.t as any)[nome] = JSON.parse(bruto);
       } catch {
-        // Tabela corrompida: começa vazia (os dados voltam no próximo recebimento).
+        // Tabela danificada: guarda o texto original antes de qualquer gravação por cima.
+        // Se nem isso der certo, o erro sobe e o app não abre (melhor do que apagar a fila).
+        await this.disco.gravarJuntos([[`${PREFIXO}danificada.${nome}.${this.novoId()}`, bruto]]);
+        this.tabelasDanificadas.push(nome);
       }
     }
   }
@@ -112,18 +137,56 @@ export class Banco {
     return () => this.ouvintes.delete(fn);
   }
 
-  /** Espera as gravações pendentes terminarem (usado nos testes e antes de fechar). */
+  private avisar() {
+    for (const fn of this.ouvintes) fn();
+  }
+
+  /**
+   * Espera tudo o que mudou estar gravado no aparelho. Rejeita com ErroGravacao se a última
+   * tentativa falhou; chamar de novo tenta gravar outra vez o que ficou pendente.
+   */
   esperarGravacao(): Promise<void> {
+    if (this.sujas.size && !this.agendado) this.agendar();
     return this.gravando;
   }
 
   private mudou(...tabelas: NomeTabela[]) {
     this.versao++;
-    for (const nome of tabelas) {
-      const valor = JSON.stringify(this.t[nome]);
-      this.gravando = this.gravando.then(() => this.disco.gravar(PREFIXO + nome, valor)).catch(() => undefined);
+    for (const nome of tabelas) this.sujas.add(nome);
+    this.agendar();
+    this.avisar();
+  }
+
+  /** Junta as mudanças do mesmo momento (mesmo clique) numa gravação só, depois da anterior. */
+  private agendar() {
+    if (this.agendado) return;
+    this.agendado = true;
+    this.gravando = this.gravando.catch(() => undefined).then(() => this.gravarSujas());
+    // Quem não espera a gravação não deve ver "rejeição não tratada"; o problema fica em problemaGravacao.
+    this.gravando.catch(() => undefined);
+  }
+
+  private async gravarSujas(): Promise<void> {
+    this.agendado = false;
+    // O retrato é tirado agora (não quando a mudança aconteceu): inclui o que falhou antes.
+    const nomes = [...this.sujas];
+    this.sujas.clear();
+    if (!nomes.length) return;
+    const pares = nomes.map((n): [string, string] => [PREFIXO + n, JSON.stringify(this.t[n])]);
+    try {
+      await this.disco.gravarJuntos(pares);
+    } catch (e) {
+      for (const n of nomes) this.sujas.add(n);
+      this.problemaGravacao = e instanceof Error ? e.message : String(e);
+      this.versao++;
+      this.avisar();
+      throw new ErroGravacao(e);
     }
-    for (const fn of this.ouvintes) fn();
+    if (this.problemaGravacao && !this.sujas.size) {
+      this.problemaGravacao = null;
+      this.versao++;
+      this.avisar();
+    }
   }
 
   private proximoSeq(): number {

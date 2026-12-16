@@ -1,8 +1,8 @@
 // Monta as peças do app (banco, envio, entrada) e entrega às telas por ganchos (hooks).
-import React, { createContext, ReactNode, useContext, useMemo, useSyncExternalStore } from 'react';
+import React, { createContext, ReactNode, useContext, useMemo, useRef, useSyncExternalStore } from 'react';
 
 import type { Config } from './config';
-import { Banco, ItemFila, Registro } from './dados/banco';
+import { Banco, ErroGravacao, ItemFila, Registro } from './dados/banco';
 import { RemotoDemo } from './dados/demo';
 import { Escrita } from './dados/escrita';
 import { CofreSessao, expirou, Sessao, temOrganizacao } from './entrada/sessao';
@@ -11,6 +11,7 @@ import { ControleEnvio, SituacaoEnvio } from './envio/controle';
 import { Motor, RelogioSync } from './envio/motor';
 import { Remoto, RemotoHttp } from './envio/remoto';
 import type { Plataforma } from './plataforma';
+import { T } from './textos';
 
 export interface App {
   cfg: Config;
@@ -104,6 +105,39 @@ export function useRegistros(entidade: string): Registro[] {
   );
   // eslint-disable-next-line react-hooks/exhaustive-deps
   return useMemo(() => banco.registros(entidade), [banco, entidade, versao]);
+}
+
+/**
+ * Salvar de um formulário: escreve uma vez só (mesmo se o técnico tocar Salvar de novo depois
+ * de uma falha) e espera o aparelho gravar. Devolve null quando gravou, ou a mensagem de erro.
+ * Outros erros (ex.: regra de negócio) sobem para a tela tratar.
+ */
+export function useGravacao(): (escrever: () => void) => Promise<string | null> {
+  const { banco } = useApp();
+  const escrito = useRef(false);
+  return async (escrever) => {
+    if (!escrito.current) {
+      escrever();
+      escrito.current = true;
+    }
+    try {
+      await banco.esperarGravacao();
+      return null;
+    } catch (e) {
+      if (e instanceof ErroGravacao) return T.saveDeviceError;
+      throw e;
+    }
+  };
+}
+
+/** Problemas de gravação no aparelho, para a faixa de aviso da agenda. */
+export function useProblemaBanco(): { gravacao: string | null; danificadas: number } {
+  const { banco } = useApp();
+  useSyncExternalStore(
+    (fn) => banco.ouvir(fn),
+    () => banco.versao,
+  );
+  return { gravacao: banco.problemaGravacao, danificadas: banco.tabelasDanificadas.length };
 }
 
 /** Operações aguardando envio (tela de pendências e contador do menu). */

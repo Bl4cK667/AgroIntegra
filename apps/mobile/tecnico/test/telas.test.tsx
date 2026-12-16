@@ -3,14 +3,15 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import React from 'react';
 
+import { Banco } from '../src/dados/banco';
 import { Raiz } from '../src/raiz';
 import { T } from '../src/textos';
-import { appDeTeste } from './apoio';
+import { appDeTeste, DiscoInstavel } from './apoio';
 
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 
-async function entrarNaDemo() {
-  const t = await appDeTeste();
+async function entrarNaDemo(disco?: DiscoInstavel) {
+  const t = await appDeTeste({ disco });
   await t.app.entrada.restaurar();
   await render(<Raiz app={t.app} />);
   await fireEvent.press(screen.getByTestId('entrar-demo'));
@@ -70,6 +71,32 @@ test('produtor novo: confere CPF e consentimento, salva sem internet e aparece a
   await fireEvent.press(screen.getByTestId('consentimento'));
   await fireEvent.press(screen.getByTestId('salvar'));
   await waitFor(() => expect(app.banco.registros('producer').some((p) => p.name === 'Pedro Alves')).toBe(true));
+  app.desligar();
+});
+
+test('disco cheio ao salvar: o formulário fica aberto e avisa; salvar de novo grava uma vez só', async () => {
+  const disco = new DiscoInstavel();
+  const { app } = await entrarNaDemo(disco);
+  await fireEvent.press(screen.getByTestId('menu-produtores'));
+  await fireEvent.press(await screen.findByTestId('novo-produtor'));
+  await fireEvent.changeText(screen.getByTestId('nome'), 'Pedro Alves');
+  await fireEvent.changeText(screen.getByTestId('cpf'), '529.982.247-25');
+  await fireEvent.changeText(screen.getByTestId('comunidade'), 'Linha Seis');
+  await fireEvent.press(screen.getByTestId('consentimento'));
+  disco.falhar = true;
+  await fireEvent.press(screen.getByTestId('salvar'));
+  expect(await screen.findByText(T.saveDeviceError)).toBeTruthy();
+  expect(screen.getByTestId('nome')).toBeTruthy(); // continua no formulário
+  disco.falhar = false;
+  await fireEvent.press(screen.getByTestId('salvar'));
+  await waitFor(() => expect(screen.queryByTestId('nome')).toBeNull());
+  expect(app.banco.registros('producer').filter((p) => p.name === 'Pedro Alves')).toHaveLength(1);
+  expect(app.banco.problemaGravacao).toBeNull();
+  // Reabrindo o que está no disco (como depois de fechar o app): está lá, uma vez só.
+  await app.banco.esperarGravacao();
+  const reaberto = new Banco(disco, () => 'x');
+  await reaberto.abrir();
+  expect(reaberto.registros('producer').filter((p) => p.name === 'Pedro Alves')).toHaveLength(1);
   app.desligar();
 });
 

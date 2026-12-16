@@ -28,6 +28,17 @@ export interface Falsos {
   internet: (() => void)[];
 }
 
+/** Disco que anota cada gravação e pode falhar de propósito (celular cheio, SQLite com erro). */
+export class DiscoInstavel extends DiscoNaMemoria {
+  falhar = false;
+  gravacoes: string[][] = [];
+  async gravarJuntos(pares: [string, string][]) {
+    this.gravacoes.push(pares.map(([k]) => k));
+    if (this.falhar) throw new Error('database or disk is full');
+    return super.gravarJuntos(pares);
+  }
+}
+
 let contador = 0;
 export const idFalso = () => `id-${++contador}`;
 
@@ -80,8 +91,8 @@ export function plataformaFalsa(disco = new DiscoNaMemoria(), cofre = new CofreN
 export const configDemo: Config = { api: 'https://api.teste', demo: true, testeHttp: false };
 
 /** App em modo demonstração, com PIN rápido (poucas voltas) para o teste não demorar. */
-export async function appDeTeste(o: { remoto?: Remoto; cfg?: Config } = {}) {
-  const { p, f, disco, cofre } = plataformaFalsa();
+export async function appDeTeste(o: { remoto?: Remoto; cfg?: Config; disco?: DiscoNaMemoria } = {}) {
+  const { p, f, disco, cofre } = plataformaFalsa(o.disco);
   const app: App = await montarApp(p, o.cfg ?? configDemo, { voltasPin: 3, remoto: o.remoto });
   return { app, f, disco, cofre, p };
 }

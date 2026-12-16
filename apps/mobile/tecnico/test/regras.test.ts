@@ -34,7 +34,7 @@ import { espera, Motor, RelogioSync } from '../src/envio/motor';
 import { ErroHttp, Remoto, SemConexao } from '../src/envio/remoto';
 import { faseDe } from '../src/envio/controle';
 import { T } from '../src/textos';
-import { appDeTeste, CofreNaMemoria, idFalso } from './apoio';
+import { appDeTeste, CofreNaMemoria, DiscoInstavel, idFalso } from './apoio';
 
 describe('cripto', () => {
   test('SHA-256 confere com o valor conhecido', () => {
@@ -133,6 +133,61 @@ describe('banco do aparelho', () => {
     expect(outro.registro('producer', 'p1')?.name).toBe('José');
     expect(outro.operacoes()).toHaveLength(1);
     expect(outro.meta('sync.cursor')).toBe('c1');
+  });
+  test('registro e fila do mesmo clique vão juntos ao disco, numa gravação só', async () => {
+    const disco = new DiscoInstavel();
+    const b = new Banco(disco, idFalso);
+    await b.abrir();
+    b.enfileirar({ entity: 'producer', entityId: 'p1', op: 'upsert', payload: { name: 'José' }, updatedAt: '2026-01-01T00:00:00.000Z' });
+    b.gravarRegistro('producer', { id: 'p1', name: 'José' });
+    await b.esperarGravacao();
+    expect(disco.gravacoes).toHaveLength(1);
+    expect(disco.gravacoes[0]).toEqual(expect.arrayContaining(['agrointegra.v1.fila', 'agrointegra.v1.registros', 'agrointegra.v1.seq']));
+  });
+  test('falha ao gravar não é engolida: avisa, e grava tudo quando o disco volta', async () => {
+    const disco = new DiscoInstavel();
+    const b = new Banco(disco, idFalso);
+    await b.abrir();
+    disco.falhar = true;
+    b.enfileirar({ entity: 'producer', entityId: 'p1', op: 'upsert', payload: {}, updatedAt: 'x' });
+    b.gravarRegistro('producer', { id: 'p1', name: 'José' });
+    await expect(b.esperarGravacao()).rejects.toThrow();
+    expect(b.problemaGravacao).toBeTruthy();
+    disco.falhar = false;
+    await b.esperarGravacao();
+    expect(b.problemaGravacao).toBeNull();
+    const outro = new Banco(disco, idFalso);
+    await outro.abrir();
+    expect(outro.registro('producer', 'p1')?.name).toBe('José');
+    expect(outro.operacoes()).toHaveLength(1);
+  });
+  test('falha numa gravação não some atrás de uma gravação seguinte que deu certo', async () => {
+    const disco = new DiscoInstavel();
+    const b = new Banco(disco, idFalso);
+    await b.abrir();
+    disco.falhar = true;
+    b.enfileirar({ entity: 'producer', entityId: 'p1', op: 'upsert', payload: {}, updatedAt: 'x' });
+    const primeira = b.esperarGravacao().catch(() => 'falhou');
+    await primeira;
+    disco.falhar = false;
+    b.setMeta('sync.cursor', 'c1');
+    await b.esperarGravacao();
+    const outro = new Banco(disco, idFalso);
+    await outro.abrir();
+    expect(outro.operacoes()).toHaveLength(1);
+  });
+  test('tabela danificada é guardada à parte, avisada e nunca sobrescrita', async () => {
+    const disco = new DiscoInstavel();
+    disco.dados.set('agrointegra.v1.fila', '[{"seq":1,"entity":"produ');
+    const b = new Banco(disco, idFalso);
+    await b.abrir();
+    expect(b.tabelasDanificadas).toEqual(['fila']);
+    const copias = [...disco.dados.entries()].filter(([k]) => k.startsWith('agrointegra.v1.danificada.fila.'));
+    expect(copias).toHaveLength(1);
+    expect(copias[0][1]).toBe('[{"seq":1,"entity":"produ');
+    b.enfileirar({ entity: 'producer', entityId: 'p2', op: 'upsert', payload: {}, updatedAt: 'x' });
+    await b.esperarGravacao();
+    expect(disco.dados.get(copias[0][0])).toBe('[{"seq":1,"entity":"produ');
   });
   test('fotos só ficam prontas depois que a visita sobe', async () => {
     const b = new Banco(new DiscoNaMemoria(), idFalso);

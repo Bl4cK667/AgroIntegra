@@ -27,7 +27,7 @@ import { assinaturaEmPng, Traco } from '../dados/assinatura';
 import { Registro } from '../dados/banco';
 import { dia } from '../dados/escrita';
 import { mostrarDia } from '../dados/texto';
-import { acharPorId, useApp, useRegistros } from '../estado';
+import { acharPorId, useApp, useGravacao, useRegistros } from '../estado';
 import { MAX_FOTOS } from '../plataforma';
 import { T } from '../textos';
 import { NaoEncontrado } from './produtores';
@@ -131,6 +131,7 @@ export function TelaNovaVisita({ produtorId, propriedadeId, solicitacaoId }: { p
     voltar();
   };
 
+  const gravar = useGravacao();
   const salvar = async () => {
     const ok = await avisos.confirmar({ titulo: T.visitWarningTitle, texto: T.visitWarning, sim: T.visitSaveConfirm });
     if (!ok) return;
@@ -138,22 +139,30 @@ export function TelaNovaVisita({ produtorId, propriedadeId, solicitacaoId }: { p
     setErro(null);
     try {
       const g = rascunho.gps as { latitude: number; longitude: number; accuracy: number } | undefined;
-      escrita.criarVisita({
-        producerId: produtorId,
-        propertyId: rascunho.propertyId,
-        requestId: rascunho.requestId,
-        visitedOn: rascunho.visitedOn,
-        diagnosis: rascunho.diagnosis ?? '',
-        actionPlan: rascunho.actionPlan ?? '',
-        returnOn: rascunho.returnOn ?? null,
-        impact: rascunho.impact,
-        signature: rascunho.signature ?? null,
-        latitude: g?.latitude,
-        longitude: g?.longitude,
-        accuracy: g?.accuracy,
-        photoPaths: fotos,
+      const falha = await gravar(() => {
+        escrita.criarVisita({
+          producerId: produtorId,
+          propertyId: rascunho.propertyId,
+          requestId: rascunho.requestId,
+          visitedOn: rascunho.visitedOn,
+          diagnosis: rascunho.diagnosis ?? '',
+          actionPlan: rascunho.actionPlan ?? '',
+          returnOn: rascunho.returnOn ?? null,
+          impact: rascunho.impact,
+          signature: rascunho.signature ?? null,
+          latitude: g?.latitude,
+          longitude: g?.longitude,
+          accuracy: g?.accuracy,
+          photoPaths: fotos,
+        });
+        // Junto com a visita (mesma gravação): o rascunho só some quando a visita estiver no disco.
+        banco.apagarRascunho(chave);
       });
-      banco.apagarRascunho(chave);
+      if (falha) {
+        setSalvando(false);
+        setErro(falha);
+        return;
+      }
       void envio.enviarAgora();
       avisos.mostrar(T.visitSaved);
       // Vai para a ficha do produtor (com a lista de produtores embaixo, para o voltar).

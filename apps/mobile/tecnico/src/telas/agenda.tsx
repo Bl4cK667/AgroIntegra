@@ -26,7 +26,7 @@ import { dia } from '../dados/escrita';
 import { mesCurto, numeroDoDia } from '../dados/texto';
 import { expirou } from '../entrada/sessao';
 import { SituacaoEnvio } from '../envio/controle';
-import { useApp, useEntrada, useEnvio, useFila, useRegistros } from '../estado';
+import { useApp, useEntrada, useEnvio, useFila, useProblemaBanco, useRegistros } from '../estado';
 import { Registro } from '../dados/banco';
 import { T } from '../textos';
 import { MenuPrincipal } from './partes';
@@ -34,6 +34,7 @@ import { MenuPrincipal } from './partes';
 export function TelaAgenda() {
   const { entrada, envio } = useApp();
   const estado = useEntrada();
+  const problemaBanco = useProblemaBanco();
   const avisos = useAvisos();
   const { abrir, ir } = useNavegador();
   const solicitacoes = useRegistros('request');
@@ -109,6 +110,16 @@ export function TelaAgenda() {
       <Texto cor={cores.textoSuave} style={{ marginTop: 2 }}>{fLonga(agora)}</Texto>
       {org ? <Texto tamanho={tamanhos.textoPequeno} cor={cores.textoSuave}>{org}</Texto> : null}
       <View style={{ height: 16 }} />
+      {problemaBanco.gravacao ? (
+        <View style={{ marginBottom: 12 }}>
+          <FaixaStatus tipo="error" detalhe={T.deviceStorageBanner} />
+        </View>
+      ) : null}
+      {problemaBanco.danificadas ? (
+        <View style={{ marginBottom: 12 }}>
+          <FaixaStatus tipo="error" detalhe={T.damagedTablesBanner} />
+        </View>
+      ) : null}
       {sessao && expirou(sessao) ? (
         <View style={{ marginBottom: 12 }}>
           <FaixaStatus tipo="waiting" detalhe={T.sessionExpiredBanner} />

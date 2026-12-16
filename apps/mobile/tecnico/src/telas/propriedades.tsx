@@ -19,7 +19,7 @@ import {
 import React, { useState } from 'react';
 import { View } from 'react-native';
 
-import { acharPorId, useApp, useRegistros } from '../estado';
+import { acharPorId, useApp, useGravacao, useRegistros } from '../estado';
 import type { LeituraGps } from '../plataforma';
 import { T } from '../textos';
 import { NaoEncontrado } from './produtores';
@@ -93,7 +93,8 @@ export function TelaFormPropriedade({ id, produtorId }: { id?: string; produtorI
     } else setErro(T.propertyGpsFail);
   };
 
-  const salvar = () => {
+  const gravar = useGravacao();
+  const salvar = async () => {
     const n = lerNumero(area);
     const e = {
       nome: nome.trim() ? undefined : T.propertyNameRequired,
@@ -116,8 +117,15 @@ export function TelaFormPropriedade({ id, produtorId }: { id?: string; produtorI
       longitude: gps?.longitude ?? null,
     };
     try {
-      if (novo) escrita.criarPropriedade({ producerId: produtorId!, ...dados });
-      else if (atual) escrita.editarPropriedade(atual, dados);
+      const falha = await gravar(() => {
+        if (novo) escrita.criarPropriedade({ producerId: produtorId!, ...dados });
+        else if (atual) escrita.editarPropriedade(atual, dados);
+      });
+      if (falha) {
+        setSalvando(false);
+        setErro(falha);
+        return;
+      }
       void envio.enviarAgora();
       voltar();
     } catch {
@@ -155,7 +163,7 @@ export function TelaFormPropriedade({ id, produtorId }: { id?: string; produtorI
         <Botao tipo="contorno" icone="my-location" texto={lendoGps ? T.loading : T.propertyGps} desativado={lendoGps} onPress={() => void lerGps()} style={{ marginTop: 10 }} testID="gps" />
       </Cartao>
       {erro ? <Texto cor={cores.erro} style={{ marginTop: 12 }}>{erro}</Texto> : null}
-      <Botao texto={T.save} onPress={salvar} desativado={salvando || (!novo && !atual)} style={{ marginTop: 20 }} testID="salvar" />
+      <Botao texto={T.save} onPress={() => void salvar()} desativado={salvando || (!novo && !atual)} style={{ marginTop: 20 }} testID="salvar" />
     </Tela>
   );
 }

@@ -17,6 +17,10 @@ export const T = {
   cancel: 'Cancelar',
   edit: 'Editar',
   saveError: 'Não foi possível salvar agora. Tente de novo.',
+  saveDeviceError:
+    'Não foi possível gravar no aparelho (a memória pode estar cheia). Não feche o app: libere espaço e toque em Salvar de novo.',
+  deviceStorageBanner: 'Há dados que ainda não foram gravados no aparelho. Não feche o app: libere espaço na memória.',
+  damagedTablesBanner: 'Parte dos dados do aparelho estava danificada e foi guardada à parte. Não desinstale o app e avise o suporte.',
   loadError: 'Não foi possível carregar os dados.',
   notFound: 'Registro não encontrado.',
   noneOption: 'Nenhuma',
