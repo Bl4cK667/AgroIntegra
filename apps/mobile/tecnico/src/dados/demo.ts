@@ -171,7 +171,7 @@ export class RemotoDemo implements Remoto {
     const carimbo = isoUtc(this.agora());
     if (metodo === 'POST' && caminho === '/requests') {
       const r: Registro = {
-        id: `demo-sol-${this.agora().getTime()}-${this.contador++}`,
+        id: corpo.id ?? `demo-sol-${this.agora().getTime()}-${this.contador++}`,
         producerId: corpo.producerId,
         propertyId: corpo.propertyId ?? null,
         subject: corpo.subject,

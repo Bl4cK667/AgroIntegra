@@ -242,6 +242,9 @@ describe('escrita sem internet', () => {
     const id = e.criarSolicitacao({ producerId: 'p1', subject: 'Praga', priority: 'HIGH' });
     expect(idLocal(id)).toBe(true);
     expect(b.rest()[0]).toMatchObject({ kind: 'createRequest', payload: { producerId: 'p1', subject: 'Praga', priority: 'HIGH' } });
+    // O id que vai ao servidor é gerado aqui, uma vez só, e fica guardado na fila.
+    expect(b.rest()[0].payload.id).toBeTruthy();
+    expect(id).toBe(`local-${b.rest()[0].payload.id}`);
     expect(() => e.mudarSituacao(b.registro('request', id)!, 'DONE')).toThrow(T.requestStatusBlocked);
     e.mudarSituacao({ id: 's1', status: 'NEW' }, 'SCHEDULED', '2026-12-20');
     expect(b.registro('request', 's1')).toMatchObject({ status: 'SCHEDULED', scheduledFor: '2026-12-20' });
@@ -252,6 +255,9 @@ describe('escrita sem internet', () => {
 class RemotoFalso implements Remoto {
   enviados: any[] = [];
   rests: [string, string][] = [];
+  corpos: any[] = [];
+  /** Simula a rede caindo depois de o servidor gravar: guarda o corpo e falha sem resposta. */
+  perderResposta = false;
   fotos: string[] = [];
   respostaEnvio: (ops: any[]) => any[] = (ops) => ops.map((o, index) => ({ index, status: 'applied', record: { id: o.id, updatedAt: 'srv' } }));
   erroRest: Error | null = null;
@@ -266,10 +272,12 @@ class RemotoFalso implements Remoto {
     if (this.erroGeral) throw this.erroGeral;
     return this.pagina;
   }
-  async rest(m: string, c: string) {
+  async rest(m: string, c: string, corpo?: any) {
     if (this.erroRest) throw this.erroRest;
+    this.corpos.push(corpo);
+    if (this.perderResposta) throw new SemConexao();
     this.rests.push([m, c]);
-    return { id: 'srv-1' };
+    return { id: corpo?.id ?? 'srv-1' };
   }
   async enviarFoto(_v: string, p: string) {
     this.fotos.push(p);
@@ -337,6 +345,20 @@ describe('envio', () => {
     expect(r2.rests).toEqual([['POST', '/requests']]);
     expect(b2.registro('request', sol2)).toBeNull();
     expect(sol).toBeTruthy();
+  });
+  test('rede cai depois de o servidor gravar a solicitação: o reenvio leva o mesmo id', async () => {
+    const { b, r, m, e } = montar();
+    const sol = e.criarSolicitacao({ producerId: 'ja-no-servidor', subject: 'X', priority: 'LOW' });
+    r.perderResposta = true;
+    expect((await m.rodar()).semConexao).toBe(true);
+    expect(b.rest()).toHaveLength(1); // continua na fila
+    r.perderResposta = false;
+    await m.rodar();
+    expect(r.corpos).toHaveLength(2);
+    expect(r.corpos[0].id).toBeTruthy();
+    expect(r.corpos[1].id).toBe(r.corpos[0].id);
+    expect(b.rest()).toHaveLength(0);
+    expect(b.registro('request', sol)).toBeNull(); // o temporário sai; a versão do servidor chega no recebimento
   });
   test('fotos sobem depois da visita', async () => {
     const { r, m, e } = montar();

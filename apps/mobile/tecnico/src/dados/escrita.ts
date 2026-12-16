@@ -1,6 +1,6 @@
 // Escrita offline: grava no aparelho e põe na fila de envio.
 // - Produtor, propriedade e visita vão para a fila do /sync/push (id criado no aparelho).
-// - Solicitação vai para a fila REST (o servidor cria o id): ganha um id temporário "local-…".
+// - Solicitação vai para a fila REST com id criado no aparelho; na tela usa "local-<id>" até subir.
 import { Banco, Registro } from './banco';
 import { digitosCpf, isoUtc, limpar, mascararCpf } from './texto';
 import { T } from '../textos';
@@ -203,17 +203,20 @@ export class Escrita {
 
   // ---------- solicitação (fila REST) ----------
   criarSolicitacao(s: { producerId: string; propertyId?: string | null; subject: string; description?: string; priority: string }): string {
-    const temp = PREFIXO_LOCAL + this.novoId();
+    // O id vai junto ao servidor e é sempre o mesmo em cada tentativa: se a resposta se perder,
+    // o reenvio devolve a solicitação já criada em vez de criar outra.
+    const idServidor = this.novoId();
+    const temp = PREFIXO_LOCAL + idServidor;
     const agora = this.agora();
-    const corpo: Registro = { producerId: s.producerId };
+    const corpo: Registro = { id: idServidor, producerId: s.producerId };
     se(corpo, 'propertyId', s.propertyId);
     corpo.subject = s.subject.trim();
     se(corpo, 'description', limpar(s.description));
     corpo.priority = s.priority;
     this.banco.enfileirarRest({ kind: 'createRequest', targetId: temp, payload: corpo, agora });
     this.banco.gravarRegistro('request', {
-      id: temp,
       ...corpo,
+      id: temp, // depois do corpo: o registro local usa o id temporário até o servidor confirmar
       status: 'NEW',
       scheduledFor: null,
       createdAt: agora,

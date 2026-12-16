@@ -6,6 +6,12 @@ import { trim } from '../common/search';
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 export class CreateRequestDto {
+  // Opcional. O app do celular gera o id ao salvar sem internet e reenvia sempre o mesmo:
+  // se a resposta se perder no caminho, o reenvio devolve a solicitação já criada, sem duplicar.
+  @IsOptional()
+  @IsUUID('4', { message: 'Identificador inválido: use um UUID v4 gerado no aparelho.' })
+  id?: string;
+
   @IsUUID('4', { message: 'Escolha um produtor da lista.' })
   producerId: string;
 

@@ -79,6 +79,11 @@ Depois, todas as chamadas levam `Authorization: Bearer <accessToken>`.
 Chamadas fora do `/sync`: `POST /requests`, `PATCH /requests/:id/status`, `PATCH /requests/:id/priority`
 e fotos da visita em `PUT /sync/visits/:visitId/photos/:photoId`.
 
+`POST /requests` aceita `id` (UUID v4, opcional) gerado no aparelho. O app manda sempre o mesmo `id` em cada
+tentativa: se a resposta se perder, o reenvio devolve a solicitação já criada (sem nova auditoria nem novo aviso).
+Mesmo `id` com produtor, propriedade, assunto ou descrição diferentes, ou de outra organização: `409`.
+O painel web não manda `id` e o servidor gera.
+
 ---
 
 ## 3. App do agricultor

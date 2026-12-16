@@ -17,6 +17,17 @@ Plano e ordem: ver `PLANO.md`.
 
 **Limitação conhecida:** se a gravação falhar e o técnico mudar um campo antes de tocar Salvar de novo, a segunda tentativa grava os valores da primeira (para não duplicar). A mensagem pede para liberar espaço e tocar Salvar.
 
+### A2 — Solicitação sem duplicar (risco R4) · 2026-12-16 · branch `bloco-a2-solicitacao-idempotente` (sobre a do A1)
+
+- **App:** a solicitação ganha um id (UUID) na hora de salvar, guardado na fila; toda tentativa de envio manda o mesmo id. Na tela continua `local-<id>` até subir.
+- **API (`POST /requests`):** `id` opcional (só UUID v4). Reenvio do mesmo id devolve a solicitação já criada, **sem nova auditoria nem novo aviso**. Dois envios ao mesmo tempo: o banco barra o segundo, que devolve o primeiro. Mesmo id com produtor/propriedade/assunto/descrição diferentes, já excluída ou de outra organização: `409`, sem mostrar nada da outra. A prioridade não é conferida (a coordenação pode ter mudado). Painel web sem mudança (não manda id).
+- `apps/mobile/API.md` documenta o campo.
+- Testes novos: 6 na API (`test/requests.e2e.spec.ts`; suíte inteira 428 ✓), 2 no app (técnico 52 ✓, agricultor 35 ✓) (`test/regras.test.ts`). O teste do app achou um bug no meio do caminho (o id do corpo apagava o id temporário do registro local), corrigido.
+
+**Ordem de publicação:** a API nova precisa ir ao ar **antes** do app novo (a API antiga recusa o campo `id`). Entra no roteiro do item 3.
+
+**Não testado:** queda de rede real no celular (simulada no teste do motor).
+
 ## Anotado para depois (fora do item atual, não corrigido)
 
 - O app do agricultor (`apps/mobile/agricultor`) tem banco próprio; hoje só usa dados de exemplo. Quando ligar na API (item 6), aplicar as mesmas regras do A1.
