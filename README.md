@@ -120,6 +120,26 @@ Previsão do tempo por propriedade e por município (`apps/api/src/clima`). Apar
 - Toda chamada tem timeout (`CLIMA_TIMEOUT_MS`), até 2 novas tentativas com espera progressiva só para falha temporária (rede, 429, 5xx) e log estruturado em JSON (a chave do Open-Meteo não aparece no log).
 - Variáveis em `apps/api/.env.example` (bloco "Módulo clima").
 
+### Alertas de clima (avisos do INMET)
+
+Avisos meteorológicos oficiais do INMET (os mesmos de alertas2.inmet.gov.br): tempestade, onda de calor, baixa umidade, chuvas intensas etc.
+
+| Fonte | O que traz | Acesso e licença |
+| --- | --- | --- |
+| **INMET** `GET apiprevmet3.inmet.gov.br/avisos/ativos` | Avisos ativos e futuros do Brasil: evento, grau (Perigo Potencial, Perigo, Grande Perigo), início e fim (horário de Brasília), riscos, instruções, códigos IBGE dos municípios e polígono da área. | Público, sem chave. Pelo RSS do INMET, o conteúdo pode ser reproduzido desde que citada a fonte: o crédito aparece com os avisos. Sem documentação publicada: o formato foi conferido em 16/12/2026 e é validado no código (`src/clima/inmet-alerts.ts`). |
+
+- **Consulta agendada** a cada 30 minutos (`CLIMA_ALERTS_CRON`) e ao subir a API, se a última tiver mais de 30 minutos. A coordenação pode mandar consultar agora (`POST /clima/alerts/refresh`).
+- **Tabelas:** `WeatherAlert` e `WeatherAlertImport` são **globais** (aviso público, igual para todas as organizações; mesma exceção do `MarketPrice`). Por organização: `WeatherAlertProperty` (propriedades atingidas) e `WeatherAlertNotice` (notificação já enviada).
+- **Reemissão:** o INMET mantém o número do aviso (`id_aviso`) e aumenta a sequência; a mais recente substitui a anterior. Aviso que some da lista antes do fim fica encerrado (`endedAt`). Encerrados há mais de `CLIMA_ALERTS_RETENTION_DAYS` (365) são apagados.
+- **Propriedades atingidas** (recalculado a cada consulta, no PostGIS), da mais precisa para a menos precisa:
+  1. perímetro demarcado cruza o polígono do aviso;
+  2. sem perímetro, o ponto (lat/lng) da propriedade está dentro do polígono;
+  3. sem localização, o município do cadastro (cidade/UF → IBGE) está na lista do aviso;
+  4. sem localização nem cidade, o município padrão (`CLIMA_DEFAULT_IBGE`), como na previsão.
+- **Notificação** (sino) para coordenação e técnicos da organização: uma por aviso que atinge propriedades dela, e de novo só se uma reemissão subir o grau. Grau mínimo em `CLIMA_ALERTS_NOTIFY_MIN_SEVERITY` (padrão: todos). O produtor ainda não recebe: a API não tem login do agricultor (ver `apps/mobile/API.md`, seção 4); a ligação aviso → propriedade já fica gravada para isso.
+- **Falha do INMET** não apaga nada: as telas continuam com os últimos avisos e, sem consulta bem-sucedida há mais de `CLIMA_ALERTS_STALE_MINUTES` (90), mostram aviso de desatualizado.
+- Rotas: `GET /clima/alerts` (avisos que atingem a organização, com número de propriedades), `GET /clima/alerts/:id` (área em GeoJSON e propriedades atingidas, paginadas), `GET /clima/properties/:id/alerts`.
+
 ## Cotações (módulo cotacoes)
 
 Preço recebido pelo produtor e preços locais (`apps/api/src/cotacoes`). Tela: `/cotacoes` (menu "Cotações").

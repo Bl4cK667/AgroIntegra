@@ -154,6 +154,7 @@ model Property {
   visits       Visit[]
   requests     ServiceRequest[]
   features     PropertyFeature[]
+  weatherAlerts WeatherAlertProperty[] // módulo clima (avisos do INMET que atingem a propriedade)
 
   @@index([producerId])
   @@index([organizationId])
@@ -361,6 +362,8 @@ model Organization {
   propertyFeatures PropertyFeature[]
   propertyFeatureVersions PropertyFeatureVersion[]
   weatherForecasts WeatherForecast[]
+  weatherAlertProperties WeatherAlertProperty[]
+  weatherAlertNotices WeatherAlertNotice[]
   localPrices LocalPrice[]
 }
 
@@ -482,6 +485,105 @@ model WeatherForecast {
   @@unique([organizationId, source, locationKey])
   @@index([organizationId])
   @@unique([id, organizationId])
+}
+
+// ----------------------------------------------------------------------------
+// Avisos meteorológicos oficiais do INMET (alertas de clima).
+// WeatherAlert e WeatherAlertImport são GLOBAIS (sem organizationId): aviso público, igual para
+// todas as organizações (mesma exceção do MarketPrice). Quais propriedades cada aviso atinge e
+// quem já foi avisado ficam por organização (WeatherAlertProperty e WeatherAlertNotice).
+// ----------------------------------------------------------------------------
+
+enum WeatherAlertSeverity {
+  POTENTIAL_DANGER // "Perigo Potencial" (amarelo)
+  DANGER           // "Perigo" (laranja)
+  GREAT_DANGER     // "Grande Perigo" (vermelho)
+}
+
+// Como a propriedade foi ligada ao aviso, do mais preciso para o menos preciso.
+enum WeatherAlertMatch {
+  PERIMETER            // perímetro demarcado cruza o polígono do aviso
+  POINT                // localização (lat/lng) dentro do polígono do aviso
+  MUNICIPALITY         // sem localização: município do cadastro está na lista do aviso
+  DEFAULT_MUNICIPALITY // sem localização nem cidade: município padrão do .env (CLIMA_DEFAULT_IBGE)
+}
+
+model WeatherAlert {
+  id           String               @id @default(uuid())
+  source       String               // "INMET"
+  // id_aviso do INMET. A reemissão (alteração) mantém o número e aumenta a sequência.
+  externalId   String
+  sequence     Int
+  code         String               // identificador CAP, ex.: "urn:oid:2.49.0.0.76.0.2026.28895.1"
+  event        String               // "Tempestade", "Onda de Calor", "Baixa Umidade"...
+  severity     WeatherAlertSeverity
+  color        String?              // cor do aviso no INMET, ex.: "#FFFE00"
+  startsAt     DateTime
+  endsAt       DateTime
+  risks        String[]
+  instructions String[]
+  states       String               // como o INMET lista: "Pará,Tocantins"
+  geocodes     String[]             // códigos IBGE dos municípios atingidos
+  geom         Unsupported("geometry(MultiPolygon, 4326)")
+  // Última importação em que o INMET listou o aviso como ativo.
+  lastSeenAt   DateTime
+  // Saiu da lista do INMET antes do fim previsto (encerrado ou cancelado pelo INMET).
+  endedAt      DateTime?
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+  properties   WeatherAlertProperty[]
+  notices      WeatherAlertNotice[]
+
+  @@unique([source, externalId])
+  @@index([endsAt])
+  @@index([geom], type: Gist)
+}
+
+// Cada consulta à lista de avisos do INMET (data do dado e falhas, para o aviso de desatualizado).
+model WeatherAlertImport {
+  id         String    @id @default(uuid())
+  source     String    // "INMET"
+  status     String    // SUCCESS, FAILED
+  alerts     Int       @default(0)
+  error      String?
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+
+  @@index([source, startedAt])
+}
+
+// Propriedade da organização atingida por um aviso. Recalculado a cada importação enquanto o
+// aviso está ativo. Também é a base para avisar o produtor quando o app dele tiver login.
+model WeatherAlertProperty {
+  organizationId String
+  organization   Organization      @relation(fields: [organizationId], references: [id])
+
+  id         String            @id @default(uuid())
+  alertId    String
+  alert      WeatherAlert      @relation(fields: [alertId], references: [id], onDelete: Cascade)
+  propertyId String
+  property   Property          @relation(fields: [propertyId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  matchedBy  WeatherAlertMatch
+  createdAt  DateTime          @default(now())
+
+  @@unique([alertId, propertyId])
+  @@index([organizationId, alertId])
+  @@index([propertyId])
+}
+
+// Notificação já enviada à equipe por aviso: evita repetir a cada importação. Uma reemissão com
+// grau maior (ex.: Perigo -> Grande Perigo) avisa de novo.
+model WeatherAlertNotice {
+  organizationId String
+  organization   Organization         @relation(fields: [organizationId], references: [id])
+
+  id         String               @id @default(uuid())
+  alertId    String
+  alert      WeatherAlert         @relation(fields: [alertId], references: [id], onDelete: Cascade)
+  severity   WeatherAlertSeverity
+  notifiedAt DateTime             @default(now())
+
+  @@unique([organizationId, alertId])
 }
 
 // ============================================================================

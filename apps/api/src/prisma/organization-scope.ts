@@ -7,8 +7,8 @@ export const ORGANIZATION_MODELS = new Set([
   'Enrollment', 'Delivery', 'Notification', 'AuditLog',
   // Módulo geo. A geometria é gravada por SQL bruto, que filtra organizationId explicitamente.
   'PropertyFeature', 'PropertyFeatureVersion',
-  // Módulo clima.
-  'WeatherForecast',
+  // Módulo clima (WeatherAlert e WeatherAlertImport são globais: aviso público do INMET).
+  'WeatherForecast', 'WeatherAlertProperty', 'WeatherAlertNotice',
   // Módulo cotacoes (MarketPrice e MarketPriceImport são globais: preço público da CONAB).
   'LocalPrice',
 ]);

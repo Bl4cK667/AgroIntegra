@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { NotificationsModule } from '../notifications/notifications.module';
+import { ClimaAlertsService } from './clima-alerts.service';
 import { ClimaController } from './clima.controller';
 import { CLIMA_CONFIG, climaConfigFromEnv } from './clima.config';
 import { ClimaService } from './clima.service';
@@ -8,11 +10,14 @@ import { InmetClient } from './inmet.client';
 import { OpenMeteoClient } from './open-meteo.client';
 
 // Módulo clima (dono: João Pedro): previsão do tempo por propriedade e por município.
-// Fontes e licenças no README (seção "Clima").
+// Fontes e licenças no README (seção "Clima"). Alertas: avisos do INMET, consulta agendada
+// (ScheduleModule.forRoot no AppModule) e notificação pela central de avisos.
 @Module({
+  imports: [NotificationsModule],
   controllers: [ClimaController],
   providers: [
     ClimaService,
+    ClimaAlertsService,
     InmetClient,
     OpenMeteoClient,
     IbgeClient,

@@ -51,6 +51,15 @@ const config: ClimaConfig = {
   timeoutMs: 1000,
   retryDelaysMs: [0, 0],
   timezone: TZ,
+  alerts: {
+    scheduleEnabled: false,
+    importOnStart: false,
+    cron: '0 */30 * * * *',
+    staleMinutes: 90,
+    notifyMinSeverity: 'POTENTIAL_DANGER',
+    retentionDays: 365,
+    timeoutMs: 1000,
+  },
 };
 
 describe('Clima: previsão por propriedade e por município', () => {
