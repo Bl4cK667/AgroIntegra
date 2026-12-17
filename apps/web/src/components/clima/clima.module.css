@@ -223,3 +223,90 @@
   font-weight: 500;
   color: var(--accent);
 }
+
+/* ---------- Alertas de clima (avisos do INMET) ---------- */
+
+.alertsCard {
+  display: grid;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.alertsBody {
+  display: grid;
+  gap: 10px;
+}
+
+.alertList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+}
+
+.alertRow {
+  display: grid;
+  gap: 4px;
+  padding: 10px 0;
+  border-top: 1px solid var(--linha);
+}
+
+.alertRow:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.alertHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+.alertHead .meta {
+  display: inline;
+}
+
+.alertText {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--ink);
+}
+
+/* Página do alerta: riscos e instruções do INMET. */
+.alertFacts {
+  display: grid;
+  grid-template-columns: minmax(140px, max-content) 1fr;
+  gap: 6px 16px;
+  margin: 0;
+}
+
+.alertFacts dt {
+  color: var(--muted);
+}
+
+.alertFacts dd {
+  margin: 0;
+}
+
+.alertTexts {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+}
+
+.swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 6px;
+  border: 1px solid var(--linha-forte);
+  vertical-align: -1px;
+}
+
+@media (max-width: 640px) {
+  .alertFacts {
+    grid-template-columns: 1fr;
+  }
+}

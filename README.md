@@ -138,6 +138,7 @@ Avisos meteorológicos oficiais do INMET (os mesmos de alertas2.inmet.gov.br): t
   4. sem localização nem cidade, o município padrão (`CLIMA_DEFAULT_IBGE`), como na previsão.
 - **Notificação** (sino) para coordenação e técnicos da organização: uma por aviso que atinge propriedades dela, e de novo só se uma reemissão subir o grau. Grau mínimo em `CLIMA_ALERTS_NOTIFY_MIN_SEVERITY` (padrão: todos). O produtor ainda não recebe: a API não tem login do agricultor (ver `apps/mobile/API.md`, seção 4); a ligação aviso → propriedade já fica gravada para isso.
 - **Falha do INMET** não apaga nada: as telas continuam com os últimos avisos e, sem consulta bem-sucedida há mais de `CLIMA_ALERTS_STALE_MINUTES` (90), mostram aviso de desatualizado.
+- **Telas** (na interface, "Alertas de clima", porque "Avisos" é o sino de notificações): lista em `/clima/avisos` (menu Território), página do alerta em `/clima/avisos/:id` (destino da notificação: riscos, instruções, área no mapa, propriedades atingidas e aviso de "encerrado pelo INMET"), painel no mapa da propriedade e área dos alertas ativos no mapa territorial (com opção de esconder).
 - Rotas: `GET /clima/alerts` (avisos que atingem a organização, com número de propriedades), `GET /clima/alerts/:id` (área em GeoJSON e propriedades atingidas, paginadas), `GET /clima/properties/:id/alerts`.
 
 ## Cotações (módulo cotacoes)

@@ -8,6 +8,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AlertsCard } from '@/components/clima/AlertsCard';
 import { WeatherCard } from '@/components/clima/WeatherCard';
 import { FieldHeading, FieldLoading } from '@/components/property/FieldUI';
 import { Toast } from '@/components/feedback/Toast';
@@ -339,7 +340,8 @@ export default function MapaDaPropriedadePage() {
           </aside>
         </div>
 
-        {/* Módulo clima: previsão do município (INMET) e do ponto da propriedade (Open-Meteo, quando ligado). */}
+        {/* Módulo clima: alertas do INMET que atingem a propriedade e previsão do município (INMET) e do ponto (Open-Meteo, quando ligado). */}
+        <AlertsCard propertyId={id} />
         <WeatherCard propertyId={id} />
       </div>
     </>

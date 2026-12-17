@@ -4,7 +4,10 @@
 
 import { TERRITORY_COLORS } from '@agrointegra/map-styles';
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import type { AlertArea } from '@/components/geo/TerritoryMapView';
+import { alertColor, getAlert, getAlerts } from '@/lib/clima';
 import { FieldHeading, FieldLoading } from '@/components/property/FieldUI';
 import styles from '@/components/geo/geo.module.css';
 import { ApiError, STATUS_LABEL, type RequestStatus } from '@/lib/api';
@@ -25,8 +28,22 @@ export default function MapaTerritorialPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
+  // Alertas de clima ativos (avisos do INMET): a área de cada um aparece por baixo das propriedades.
+  const [alertAreas, setAlertAreas] = useState<(AlertArea & { event: string; severityLabel: string })[]>([]);
+  const [showAlerts, setShowAlerts] = useState(true);
+
   useEffect(() => {
     getTerritoryFilters().then(setOptions).catch(() => setOptions(null));
+    getAlerts()
+      .then((o) => Promise.all(o.alerts.map((a) => getAlert(a.id, 1, 1))))
+      .then((details) =>
+        setAlertAreas(
+          details.flatMap(({ alert: a }) =>
+            a.geometry ? [{ id: a.id, color: alertColor(a), geometry: a.geometry, event: a.event, severityLabel: a.severityLabel }] : [],
+          ),
+        ),
+      )
+      .catch(() => setAlertAreas([])); // sem alertas no mapa; o mapa das propriedades continua
   }, []);
 
   useEffect(() => {
@@ -43,7 +60,7 @@ export default function MapaTerritorialPage() {
 
   return (
     <>
-      <FieldHeading eyebrow="Mapa territorial" title="Propriedades no mapa" description="Onde estão as propriedades atendidas, com a demarcação feita pelos técnicos. Clique numa propriedade para ver o resumo e a previsão do tempo." />
+      <FieldHeading eyebrow="Mapa territorial" title="Propriedades no mapa" description="Onde estão as propriedades atendidas, com a demarcação feita pelos técnicos. Clique numa propriedade para ver o resumo, os alertas de clima e a previsão do tempo." />
 
       <div className={styles.mapPage}>
         <div className={`card ${styles.filters}`}>
@@ -101,8 +118,21 @@ export default function MapaTerritorialPage() {
                 <span>{formatInt(data.meta.withoutLocation)} propriedade(s) sem localização não aparecem no mapa</span>
               )}
               {data.meta.truncated && <span className={styles.warn}>Mostrando só as {formatInt(data.meta.limit)} primeiras: use os filtros.</span>}
+              {alertAreas.length > 0 && (
+                <label>
+                  <input type="checkbox" checked={showAlerts} onChange={(e) => setShowAlerts(e.target.checked)} />{' '}
+                  Mostrar a área dos alertas de clima (<Link href="/clima/avisos">{alertAreas.length} {alertAreas.length === 1 ? 'alerta ativo' : 'alertas ativos'}</Link>)
+                </label>
+              )}
             </div>
-            <TerritoryMapView data={data} />
+            {showAlerts && alertAreas.length > 0 && (
+              <div className={styles.legend}>
+                {alertAreas.map((a) => (
+                  <span key={a.id}><span className={styles.swatch} style={{ background: a.color }} />{a.event} ({a.severityLabel})</span>
+                ))}
+              </div>
+            )}
+            <TerritoryMapView data={data} alertAreas={showAlerts ? alertAreas : []} />
           </>
         )}
       </div>

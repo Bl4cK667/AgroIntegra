@@ -15,6 +15,7 @@ export const MENU: MenuItem[] = [
   { href: '/propriedades', label: 'Propriedades', mobile: false },
   { href: '/mapa', label: 'Mapa', mobile: false },
   { href: '/cotacoes', label: 'Cotações', mobile: false },
+  { href: '/clima/avisos', label: 'Alertas de clima', mobile: false },
   { href: '/solicitacoes', label: 'Solicitações', mobile: true },
   { href: '/visitas', label: 'Visitas (todas)', mobile: false, hidden: true },
   { href: '/programas', label: 'Programas', mobile: false },
@@ -66,6 +67,7 @@ export const MENU_GROUPS: MenuGroup[] = [
     label: 'Território',
     items: [
       { href: '/mapa', label: 'Mapa territorial' },
+      { href: '/clima/avisos', label: 'Alertas de clima' },
       { href: '/cotacoes', label: 'Cotações' },
     ],
   },

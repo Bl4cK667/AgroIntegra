@@ -8,9 +8,10 @@ import { TERRITORY_COLORS } from '@agrointegra/map-styles';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import MapGL, { AttributionControl, Layer, NavigationControl, Popup, ScaleControl, Source, type MapLayerMouseEvent, type MapRef } from 'react-map-gl/maplibre';
+import { AlertsList } from '@/components/clima/AlertsCard';
 import { WeatherCompact } from '@/components/clima/WeatherCompact';
 import { formatDay } from '@/lib/format';
-import type { TerritoryFeature, TerritoryMap } from '@/lib/geo';
+import type { Geometry, TerritoryFeature, TerritoryMap } from '@/lib/geo';
 import { bounds, formatHa } from '@/lib/geoMeasure';
 import { MAP_CONFIG, mapStyle } from './mapConfig';
 import styles from './geo.module.css';
@@ -19,7 +20,14 @@ const hasOpen = ['>', ['get', 'openRequests'], 0];
 const POLY = ['in', ['geometry-type'], ['literal', ['Polygon', 'MultiPolygon']]];
 const POINT = ['in', ['geometry-type'], ['literal', ['Point', 'MultiPoint']]];
 
-export default function TerritoryMapView({ data, height = 560 }: { data: TerritoryMap; height?: number }) {
+// Área de um alerta de clima (aviso do INMET), desenhada por baixo das propriedades.
+export interface AlertArea {
+  id: string;
+  color: string;
+  geometry: { type: 'MultiPolygon'; coordinates: number[][][][] };
+}
+
+export default function TerritoryMapView({ data, height = 560, alertAreas = [] }: { data: TerritoryMap; height?: number; alertAreas?: AlertArea[] }) {
   const mapRef = useRef<MapRef | null>(null);
   const [selected, setSelected] = useState<{ feature: TerritoryFeature; lng: number; lat: number } | null>(null);
 
@@ -44,7 +52,8 @@ export default function TerritoryMapView({ data, height = 560 }: { data: Territo
     return () => cancelAnimationFrame(id);
   }, [hasSelection]);
 
-  const initial = bounds(data.features.map((f) => f.geometry));
+  // Sem propriedades no mapa, enquadra a área dos alertas.
+  const initial = bounds(data.features.map((f) => f.geometry)) ?? bounds(alertAreas.map((a) => a.geometry as Geometry));
   // O id vai também em properties: a MapLibre só aceita ids numéricos na raiz da feature.
   const source = { ...data, features: data.features.map((f) => ({ ...f, properties: { ...f.properties, id: f.id } })) };
   const selectedId = selected?.feature.id ?? '';
@@ -71,6 +80,15 @@ export default function TerritoryMapView({ data, height = 560 }: { data: Territo
         <NavigationControl position="top-right" showCompass={false} />
         <ScaleControl position="bottom-left" unit="metric" />
         <AttributionControl position="bottom-right" compact={false} />
+        {/* Alertas de clima por baixo das propriedades; não recebem clique. */}
+        <Source
+          id="alert-areas"
+          type="geojson"
+          data={{ type: 'FeatureCollection', features: alertAreas.map((a) => ({ type: 'Feature', id: a.id, properties: { color: a.color }, geometry: a.geometry })) } as never}
+        >
+          <Layer id="alert-fill" type="fill" paint={{ 'fill-color': ['get', 'color'] as never, 'fill-opacity': 0.08 }} />
+          <Layer id="alert-outline" type="line" paint={{ 'line-color': ['get', 'color'] as never, 'line-width': 2, 'line-dasharray': [3, 2] }} />
+        </Source>
         <Source id="territory" type="geojson" data={source as never}>
           <Layer
             id="territory-fill"
@@ -136,6 +154,9 @@ export default function TerritoryMapView({ data, height = 560 }: { data: Territo
               <div><dt>Última visita</dt><dd>{p.lastVisitOn ? formatDay(p.lastVisitOn) : 'nenhuma'}</dd></div>
             </dl>
             <Link href={`/propriedades/${selected.feature.id}/mapa`} className={styles.selLink}>Abrir o mapa da propriedade</Link>
+
+            <h3 className="section-bar">Alertas de clima</h3>
+            <AlertsList propertyId={selected.feature.id} compact />
 
             <h3 className="section-bar">Previsão do tempo</h3>
             <WeatherCompact propertyId={selected.feature.id} />
