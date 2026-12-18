@@ -64,7 +64,11 @@ O repositório já possui o blueprint [render.yaml](../render.yaml) na raiz, con
 
 - build Docker usando `apps/api/Dockerfile` (multi-stage com `prisma generate`, `nest build` e `prisma migrate deploy` automático ao iniciar);
 - healthcheck em `GET /health`;
-- `NODE_ENV=production`, `TRUST_PROXY=1`, `WEB_ORIGIN=http://127.0.0.1:47800`, `SUPABASE_AUTH_ENABLED=false` e `SUPABASE_REGISTRATION_ENABLED=false`.
+- região **`virginia`** (leste dos EUA, a mais perto do Supabase em São Paulo; o padrão do Render, Oregon, deixaria cada consulta ao banco bem mais lenta) e branch `main`;
+- `NODE_ENV=production`, `TRUST_PROXY=1`, `WEB_ORIGIN=http://127.0.0.1:47800`, `SUPABASE_AUTH_ENABLED=false` e `SUPABASE_REGISTRATION_ENABLED=false`;
+- clima e cotações explícitos: `CLIMA_DEFAULT_IBGE`/`CLIMA_DEFAULT_PLACE` (município padrão), `CLIMA_ALERTS_SCHEDULE_ENABLED` e `CLIMA_ALERTS_IMPORT_ON_START` (avisos do INMET), `COTACOES_UFS`, `COTACOES_SCHEDULE_ENABLED` e `COTACOES_IMPORT_ON_START`. Para outro município, troque esses valores no painel.
+
+Variáveis que **não** estão no `render.yaml` e não são necessárias: `PORT` (o Render injeta), `API_DOCS_ENABLED` (desligada em produção), `SUPABASE_*` (Supabase Auth desligado) e os demais `CLIMA_*`/`COTACOES_*`/`AUTH_*` (os padrões servem). `OPEN_METEO_API_KEY` só se houver plano comercial.
 
 ### Passo a passo no Render
 
@@ -81,6 +85,8 @@ O repositório já possui o blueprint [render.yaml](../render.yaml) na raiz, con
 7. Acompanhe a aba **Logs**: o container fará o build, aplicará automaticamente todas as migrations (`prisma migrate deploy`) no Supabase e subirá a API na porta `PORT` fornecida pelo Render.
 
 > **Nota sobre o plano Free do Render:** o plano gratuito coloca o serviço em espera após ~15 minutos sem requisições; a primeira chamada depois disso pode levar de 30 a 60 segundos para responder. Para uso diário contínuo de uma equipe, recomenda-se o plano **Starter** (ou superior).
+>
+> Em espera, **as tarefas agendadas não rodam**: avisos de clima do INMET (a cada 30 min) e cotações da CONAB (diária). Ao acordar, a API importa de novo se o dado estiver velho (`*_IMPORT_ON_START=true`), então nada se perde, mas um aviso de clima pode chegar atrasado. Para alertas na hora, use o plano Starter.
 
 ---
 
@@ -178,6 +184,25 @@ Depois do primeiro login no app desktop com essa conta, os demais membros da equ
 ## 6. Conectar o app desktop (`.exe`)
 
 Com o `/health` respondendo `{"status":"ok","database":"ok"}` e o administrador criado, use a URL HTTPS da API no Render (`https://<seu-servico>.onrender.com`, sem barra no final) ao configurar ou gerar o instalador `.exe` do AgroIntegra.
+
+---
+
+## 7. Gerar o APK do técnico apontando para a API
+
+O APK é montado pelo GitHub Actions (`.github/workflows/apks-mobile.yml`):
+
+1. No GitHub, abra **Actions → APKs dos apps de celular → Run workflow**.
+2. Em **api_url**, cole a URL HTTPS da API no Render, sem barra no final (ex.: `https://agrointegra-api.onrender.com`).
+3. Clique em **Run workflow** e espere terminar. O APK fica na release `mobile-teste` e como anexo da execução.
+
+Regras do campo `api_url`:
+
+- `https://...`: APK de produção. A trava de HTTPS continua ligada (o app recusa abrir se a API não for HTTPS).
+- `http://...`: **só para teste** com a API do PC no Wi-Fi. Liga `EXPO_PUBLIC_TESTE_HTTP=true`, que libera tráfego sem cadeado. Nunca distribua esse APK.
+- Vazio: modo demonstração, com dados de exemplo e sem API.
+- Qualquer outra coisa (ex.: sem `https://`): o workflow para com erro.
+
+O app do agricultor ainda não usa a API (ver `apps/mobile/API.md`, seção 4) e sai sempre em modo demonstração.
 
 ---
 

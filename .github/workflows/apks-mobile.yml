@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       api_url:
-        description: "Endereço da API para o app do técnico (vazio = modo demonstração). Ex.: http://10.0.0.149:3001"
+        description: "Endereço da API para o app do técnico (vazio = modo demonstração). Produção: https://<servico>.onrender.com. Teste no Wi-Fi: http://10.0.0.149:3001"
         required: false
         default: ""
 
@@ -59,12 +59,21 @@ jobs:
         working-directory: apps/mobile/${{ matrix.app }}
         run: npx jest --ci --silent
       - name: Modo do APK
+        env:
+          API: ${{ github.event.inputs.api_url }}
         run: |
-          API="${{ github.event.inputs.api_url }}"
           if [ "${{ matrix.app }}" = "tecnico" ] && [ -n "$API" ]; then
             echo "EXPO_PUBLIC_API_URL=$API" >> "$GITHUB_ENV"
-            echo "EXPO_PUBLIC_TESTE_HTTP=true" >> "$GITHUB_ENV"
-            echo "Técnico com a API: $API"
+            # Só libera HTTP sem cadeado para teste no Wi-Fi. Com https:// a trava de HTTPS continua valendo.
+            case "$API" in
+              http://*)
+                echo "EXPO_PUBLIC_TESTE_HTTP=true" >> "$GITHUB_ENV"
+                echo "Técnico com a API (TESTE, sem HTTPS): $API" ;;
+              https://*)
+                echo "Técnico com a API: $API" ;;
+              *)
+                echo "::error::api_url deve começar com https:// (ou http:// só para teste)."; exit 1 ;;
+            esac
           else
             echo "EXPO_PUBLIC_DEMO=true" >> "$GITHUB_ENV"
             echo "Modo demonstração (dados de exemplo, sem API)"

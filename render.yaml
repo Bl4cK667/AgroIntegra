@@ -4,6 +4,9 @@ services:
     runtime: docker
     dockerfilePath: apps/api/Dockerfile
     dockerContext: .
+    # Virginia (leste dos EUA) é a região do Render mais perto do Supabase em São Paulo.
+    region: virginia
+    branch: main
     plan: free
     healthCheckPath: /health
     envVars:
@@ -17,7 +20,24 @@ services:
         value: "false"
       - key: SUPABASE_REGISTRATION_ENABLED
         value: "false"
+      # Segredos: preencher só no painel do Render, nunca aqui.
       - key: DATABASE_URL
         sync: false
       - key: JWT_SECRET
         sync: false
+      # Clima: município padrão (propriedade sem cidade/UF) e avisos do INMET agendados.
+      - key: CLIMA_DEFAULT_IBGE
+        value: "1502152"
+      - key: CLIMA_DEFAULT_PLACE
+        value: Canaã dos Carajás/PA
+      - key: CLIMA_ALERTS_SCHEDULE_ENABLED
+        value: "true"
+      - key: CLIMA_ALERTS_IMPORT_ON_START
+        value: "true"
+      # Cotações da CONAB: importação diária e ao subir (o plano free dorme e perde o horário agendado).
+      - key: COTACOES_UFS
+        value: PA
+      - key: COTACOES_SCHEDULE_ENABLED
+        value: "true"
+      - key: COTACOES_IMPORT_ON_START
+        value: "true"
