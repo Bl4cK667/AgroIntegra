@@ -1,0 +1,39 @@
+# API do AgroIntegra no Render (plano grátis), com o banco no Supabase (plano grátis).
+# O banco NÃO fica no Render: o Postgres grátis do Render é apagado 30 dias depois de criado.
+services:
+  - type: web
+    name: agrointegra-api
+    runtime: node
+    plan: free
+    region: oregon
+    # --include=dev: o build precisa do @nestjs/cli e do prisma, que são devDependencies.
+    buildCommand: npm ci --include=dev && npm run -w apps/api db:generate && npm run -w apps/api build
+    # No plano grátis não há pre-deploy: as migrações rodam a cada início (sem pendências, não fazem nada).
+    startCommand: npm run -w apps/api db:migrate && npm run -w apps/api start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      # Supabase > Connect > "Session pooler" (porta 5432, aceita IPv4). Preencher no painel do Render.
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: WEB_ORIGIN
+        value: http://localhost:3000
+      - key: API_DOCS_ENABLED
+        value: "false"
+      # O Render coloca um proxy na frente da API: sem isso o limite de login por IP veria só o IP do proxy.
+      - key: TRUST_PROXY
+        value: "1"
+      - key: SUPABASE_AUTH_ENABLED
+        value: "false"
+      - key: SUPABASE_REGISTRATION_ENABLED
+        value: "false"
+      # A instância grátis dorme sem uso e tem 512 MB: a importação da CONAB fica desligada.
+      - key: COTACOES_SCHEDULE_ENABLED
+        value: "false"
+      - key: COTACOES_IMPORT_ON_START
+        value: "false"
