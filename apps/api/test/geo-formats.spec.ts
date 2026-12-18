@@ -1,4 +1,5 @@
-import { escapeXml, writeKml } from '../src/geo/formats/kml';
+import { PropertyFeatureType } from '@prisma/client';
+import { escapeXml, hexToKmlColor, writeKml } from '../src/geo/formats/kml';
 import { SIRGAS_2000_PRJ, writeShapefile } from '../src/geo/formats/shapefile';
 import { fileSlug } from '../src/geo/geo-export.service';
 import { NormalizedGeometry, Position } from '../src/geo/geometry';
@@ -93,6 +94,54 @@ describe('Geo: gravador de Shapefile (ESRI, 1998)', () => {
         [],
       ),
     ).toThrow('um tipo de geometria');
+  });
+});
+
+describe('Geo: cor do KML (#rrggbb → aabbggrr)', () => {
+  it('inverte vermelho e azul e põe a opacidade na frente', () => {
+    expect(hexToKmlColor('#8bc34a')).toBe('ff4ac38b');
+    expect(hexToKmlColor('#ff8a65')).toBe('ff658aff');
+  });
+
+  it('aceita opacidade própria e hex em maiúsculas, e devolve em minúsculas', () => {
+    expect(hexToKmlColor('#8bc34a', '55')).toBe('554ac38b');
+    expect(hexToKmlColor('#8BC34A')).toBe('ff4ac38b');
+  });
+
+  it('recusa cor fora do formato #rrggbb', () => {
+    for (const invalida of ['8bc34a', '#8bc34', '#8bc34a0', '#8bc3zz', '']) {
+      expect(() => hexToKmlColor(invalida)).toThrow('#rrggbb');
+    }
+    expect(() => hexToKmlColor('#8bc34a', 'f')).toThrow('Opacidade inválida');
+  });
+});
+
+describe('Geo: estilos do KML seguem as cores do mapa (packages/map-styles)', () => {
+  // Cores do mapa em #rrggbb e o esperado no KML (aabbggrr), escrito à mão. Se uma cor mudar no
+  // map-styles, este teste falha de propósito: confirme que o KML deve acompanhar e atualize aqui.
+  const ESPERADO: Array<[type: PropertyFeatureType, mapa: string, kml: string]> = [
+    ['PERIMETER', '#ffd400', '00d4ff'],
+    ['PLOT', '#8bc34a', '4ac38b'],
+    ['APP', '#2e7d32', '327d2e'],
+    ['LEGAL_RESERVE', '#1b5e20', '205e1b'],
+    ['HEADQUARTERS', '#ff8a65', '658aff'],
+    ['IMPROVEMENT', '#bcaaa4', 'a4aabc'],
+    ['WATER', '#1e88e5', 'e5881e'],
+    ['ROAD', '#e0e0e0', 'e0e0e0'],
+  ];
+  const POINT: NormalizedGeometry = { type: 'Point', coordinates: [-38.5, -12.97] };
+
+  it.each(ESPERADO)('%s (%s): contorno e ícone opacos, preenchimento com opacidade 55', (type, _mapa, bgr) => {
+    const kml = writeKml('Cores', [{ id: 'x', type, name: null, geometry: POINT, data: {} }]);
+    const estilo = new RegExp(`<Style id="${type}">(.*?)</Style>`).exec(kml)?.[1];
+    expect(estilo).toBeDefined();
+    expect(estilo).toContain(`<LineStyle><color>ff${bgr}</color>`);
+    expect(estilo).toContain(`<PolyStyle><color>55${bgr}</color>`);
+    expect(estilo).toContain(`<IconStyle><color>ff${bgr}</color>`);
+  });
+
+  it('cobre todos os tipos de feição do mapa', () => {
+    expect(ESPERADO.map(([t]) => t).sort()).toEqual(Object.values(PropertyFeatureType).sort());
   });
 });
 

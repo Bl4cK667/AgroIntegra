@@ -3,14 +3,18 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "map-styles": "npm --prefix ../../packages/map-styles run build",
+    "prebuild": "npm run map-styles",
     "build": "nest build",
     "start": "node dist/main.js",
+    "prestart:dev": "npm run map-styles",
     "start:dev": "nest start --watch",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",
     "db:migrate:dev": "prisma migrate dev",
     "db:seed": "prisma db seed",
     "admin:create": "node prisma/create-admin.mjs",
+    "pretest": "npm run map-styles",
     "test": "node test/prepare-test-db.mjs && jest --runInBand",
     "demo:reset": "ts-node prisma/seed-demo.ts",
     "demo:geo": "ts-node prisma/seed-geo-demo.ts"
@@ -38,6 +42,7 @@
     "typescript": "^6.0.3"
   },
   "dependencies": {
+    "@agrointegra/map-styles": "0.1.0",
     "@nestjs/common": "^11.2.10",
     "@nestjs/config": "^4.0.4",
     "@nestjs/core": "^11.2.10",

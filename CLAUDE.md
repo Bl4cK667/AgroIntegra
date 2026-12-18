@@ -57,7 +57,7 @@ Na dúvida sobre quem é dono de um arquivo, use `git log`.
 - `apps/api/src/common/external-http.ts`: cliente das fontes externas (timeout, novas tentativas, log estruturado), usado por `clima` e `cotacoes`.
 - `apps/api/src/sync`: sync offline (`POST /sync/push`, `GET /sync/pull`). Grava só pelos serviços exportados de `producers`, `visits` e `geo`; o conflito vai para a auditoria (`SYNC_CONFLICT`). Contrato do app no `README.md`.
 - `apps/web/src/components/geo` + `lib/geo*.ts`: editor de geometria (`GeometryEditor`), campo de perímetro dos formulários (`PerimeterField`), importação (`ImportPanel`), mapa territorial. Telas: `/mapa` e `/propriedades/[id]/mapa`.
-- `packages/map-styles`: estilos e definições de camadas do mapa (cores por tipo de feição), compartilhados entre web e mobile.
+- `packages/map-styles`: estilos e definições de camadas do mapa (cores por tipo de feição), compartilhados entre web, mobile e a API (cores do KML).
 - `packages/calculos` (a criar): funções puras dos cálculos agronômicos e zootécnicos, reaproveitáveis no app offline.
 - `apps/mobile`: React Native + Expo, **fora dos workspaces da raiz** (instalação própria). `tecnico/` (app do técnico, offline com SQLite e fila de envio pelo `/sync`), `agricultor/` (ainda só com dados de exemplo: a API não tem login de agricultor) e `comum/` (base dos dois). Contrato com a API em `apps/mobile/API.md`; APKs pelo workflow `.github/workflows/apks-mobile.yml`.
 - `apps/desktop`: app desktop em Tauri que abre o painel web (`docs/desktop.md`).
@@ -212,7 +212,12 @@ Usuários locais: `coordenacao@agrointegra.demo` e `tecnico@agrointegra.demo` (s
   - `draw.stop()` na desmontagem fica em try/catch: o react-map-gl pode destruir o mapa antes e derrubar a navegação ("This page couldn't load").
   - Componentes de mapa só com `next/dynamic(..., { ssr: false })` dentro de componente `'use client'`. Evite vários mapas na mesma tela (cada um abre um contexto WebGL; o navegador limita).
   - Mudança no mapa: confira no navegador (`playwright-cli`), não só no `tsc`/build. Os três bugs acima passaram no build.
-- **Pacote `packages/map-styles`:** fonte única de cores e camadas por tipo de feição. O Next 16 transpila workspaces sozinho (sem `transpilePackages`). O KML da API ainda tem a paleta copiada em `geo/formats/kml.ts`: mantenha as duas iguais.
+- **Pacote `packages/map-styles`:** fonte única de cores e camadas por tipo de feição, inclusive do KML exportado pela API (`geo/formats/kml.ts`, conversão `#rrggbb` → `aabbggrr` só em `hexToKmlColor`). Não copie cores para outro lugar.
+  - O web importa o `src/` (o Next 16 transpila workspaces sozinho, sem `transpilePackages`). A API usa a versão compilada em `dist/` (CommonJS + tipos, fora do git), escolhida pela condição `require` do `exports`.
+  - A API compila o pacote sozinha no `prebuild`, `pretest` e `prestart:dev` (`npm run -w apps/api map-styles`). O Dockerfile copia o `packages/map-styles/dist` do builder para a imagem final: sem ele, a API sobe e quebra ao exportar KML.
+  - Os testes (ts-jest) não pegam pacote não compilado. Depois de mexer no pacote ou na forma de importá-lo, rode o build da API e suba `node dist/main.js`.
+  - Mudou uma cor no pacote: o teste `geo-formats.spec.ts` falha de propósito (valores escritos à mão). Confirme que o KML deve acompanhar e atualize o teste.
+- **`npm run -w apps/api build` derruba o `dev:api` em execução:** o `nest build` apaga o `apps/api/dist`, de onde o modo dev roda. Depois do build, reinicie o `npm run dev:api`.
 - **Seed `demo:geo`** (`apps/api/prisma/seed-geo-demo.ts`): roda no `demo:reset` da raiz, depois do seed do Tiago, e não altera o seed dele. A área foi conferida sobre a camada de limites municipais da Esri. Ao mudar a disposição dos lotes, verifique no mapa que nada cruza as divisas com Curionópolis e Água Azul do Norte nem a área urbana, e que não há sobreposição (`ST_Intersects`).
 - **Triggers do módulo `geo`** (migração `20261118100000_geo_features_sync_base`): em `PropertyFeature`, calculam `areaHa`/`perimeterM`/`lengthM` sobre `geography`, incrementam `version`, gravam `PropertyFeatureVersion` e atualizam `Property.calculatedAreaHa`/`calculatedPerimeterM` a partir do perímetro ativo. Tipo, propriedade e organização de uma feição não mudam; o histórico não pode ser reescrito.
 - Iniciar o Next em produção com `node node_modules/next/dist/bin/next start`, não com `npx`: o `npx` deixa um processo órfão segurando a porta.

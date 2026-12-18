@@ -68,6 +68,8 @@ COPY --from=prod-deps --chown=node:node /app/apps/api/node_modules ./apps/api/no
 COPY --from=prod-deps --chown=node:node /opt/prisma-cli /opt/prisma-cli
 COPY --from=builder --chown=node:node /app/node_modules/.prisma ./node_modules/.prisma
 COPY --from=builder --chown=node:node /app/apps/api/dist ./apps/api/dist
+# map-styles compilado no builder (prebuild da API): a API usa no KML.
+COPY --from=builder --chown=node:node /app/packages/map-styles/dist ./packages/map-styles/dist
 COPY --from=builder --chown=node:node /app/apps/api/prisma ./apps/api/prisma
 COPY --from=builder --chown=node:node /app/apps/api/assets ./apps/api/assets
 

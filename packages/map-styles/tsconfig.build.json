@@ -1,0 +1,15 @@
+{
+  // Versão compilada (CommonJS + tipos) para quem roda em Node sem compilar TypeScript: a API.
+  // O painel web continua importando o src/ (o Next compila o pacote sozinho).
+  "compilerOptions": {
+    "module": "commonjs",
+    "target": "ES2022",
+    "declaration": true,
+    "outDir": "./dist",
+    "rootDir": "./src",
+    "strict": true,
+    "skipLibCheck": true,
+    "types": []
+  },
+  "include": ["src"]
+}

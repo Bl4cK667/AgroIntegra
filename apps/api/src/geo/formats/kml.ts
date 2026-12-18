@@ -1,3 +1,4 @@
+import { FEATURE_STYLES } from '@agrointegra/map-styles';
 import { PropertyFeatureType } from '@prisma/client';
 import { FEATURE_LABELS, NormalizedGeometry, Position } from '../geometry';
 
@@ -11,25 +12,17 @@ export interface KmlFeature {
   data: Record<string, string | number | null>;
 }
 
-// Paleta provisória, escrita como aarrggbb para ficar legível. O passo 4b move as cores para
-// packages/map-styles.
-const COLORS: Record<PropertyFeatureType, string> = {
-  PERIMETER: 'ffffd400', // amarelo-ouro
-  PLOT: 'ff4caf50', // verde
-  APP: 'ff2e7d32', // verde-escuro
-  LEGAL_RESERVE: 'ff1b5e20', // verde-mata
-  HEADQUARTERS: 'ff795548', // marrom
-  IMPROVEMENT: 'ff8d6e63', // marrom-claro
-  WATER: 'ff1e88e5', // azul
-  ROAD: 'ff9e9e9e', // cinza
-};
+// Cores: as mesmas do mapa, vindas de packages/map-styles (fonte única). Preenchimento com opacidade
+// fixa 55 (~33%), para o contorno continuar visível no Google Earth.
+const FILL_ALPHA = '55';
 
-// KML usa aabbggrr: converte a partir de aarrggbb.
-function kmlColor(argb: string, alpha = argb.slice(0, 2)): string {
-  const rr = argb.slice(2, 4);
-  const gg = argb.slice(4, 6);
-  const bb = argb.slice(6, 8);
-  return `${alpha}${bb}${gg}${rr}`;
+/** Converte #rrggbb (formato do map-styles) para aabbggrr (formato do KML). Único ponto de conversão. */
+export function hexToKmlColor(hex: string, alpha = 'ff'): string {
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
+  if (!m) throw new Error(`Cor inválida "${hex}": use o formato #rrggbb.`);
+  if (!/^[0-9a-f]{2}$/i.test(alpha)) throw new Error(`Opacidade inválida "${alpha}": use dois dígitos hexadecimais.`);
+  const [, rr, gg, bb] = m;
+  return `${alpha}${bb}${gg}${rr}`.toLowerCase();
 }
 
 export function escapeXml(text: string): string {
@@ -54,11 +47,11 @@ function geometryXml(g: NormalizedGeometry): string {
 }
 
 function style(type: PropertyFeatureType): string {
-  const color = COLORS[type];
+  const color = FEATURE_STYLES[type].color;
   return (
-    `<Style id="${type}"><LineStyle><color>${kmlColor(color)}</color><width>2</width></LineStyle>` +
-    `<PolyStyle><color>${kmlColor(color, '55')}</color></PolyStyle>` +
-    `<IconStyle><color>${kmlColor(color)}</color></IconStyle></Style>`
+    `<Style id="${type}"><LineStyle><color>${hexToKmlColor(color)}</color><width>2</width></LineStyle>` +
+    `<PolyStyle><color>${hexToKmlColor(color, FILL_ALPHA)}</color></PolyStyle>` +
+    `<IconStyle><color>${hexToKmlColor(color)}</color></IconStyle></Style>`
   );
 }
 
